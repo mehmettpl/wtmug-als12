@@ -1,78 +1,78 @@
-const OCR = (function () {
+const OCR = (() => {
+  let stream = null;
   let worker = null;
 
-  async function getWorker(onStatus) {
-    if (worker) return worker;
+  async function startCamera(videoEl) {
+    if (stream) return;
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false,
+    });
+    videoEl.srcObject = stream;
+    await videoEl.play();
+  }
+
+  function stopCamera(videoEl) {
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+    if (videoEl) videoEl.srcObject = null;
+  }
+
+  async function recognize(videoEl, onProgress) {
     if (typeof Tesseract === "undefined") {
-      throw new Error("Tesseract.js yüklenemedi. İnternet bağlantınızı kontrol edin.");
+      await loadTesseract();
     }
-    onStatus && onStatus("OCR motoru hazırlanıyor…");
-
-    // Logger ile ilerleme
-    const logger = (m) => {
-      if (!onStatus) return;
-      if (m.status === "loading language traineddata") {
-        const pct = m.progress ? Math.round(m.progress * 100) : 0;
-        onStatus(`Dil verisi yükleniyor (%${pct})…`);
-      } else if (m.status === "initializing api") {
-        onStatus("OCR motoru başlatılıyor…");
-      } else if (m.status === "recognizing text") {
-        const pct = m.progress ? Math.round(m.progress * 100) : 0;
-        onStatus(`Metin okunuyor (%${pct})…`);
-      }
-    };
-
-    try {
-      worker = await Tesseract.createWorker("tur", 1, { logger });
-    } catch (e) {
-      console.warn("Türkçe dil verisi yüklenemedi, İngilizce deniyorum:", e);
-      worker = await Tesseract.createWorker("eng", 1, { logger });
+    if (!worker) {
+      worker = await Tesseract.createWorker("tur+eng", 1, {
+        logger: (m) => {
+          if (m.status === "recognizing text" && onProgress) {
+            onProgress(Math.round((m.progress || 0) * 100));
+          }
+        },
+      });
     }
-    return worker;
+    const { data: { text } } = await worker.recognize(videoEl);
+    return parseIdText(text);
   }
 
-  async function recognize(file, onStatus) {
-    if (!file) throw new Error("Dosya seçilmedi.");
-    const w = await getWorker(onStatus);
-    const { data } = await w.recognize(file);
-    return data.text || "";
+  function loadTesseract() {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Tesseract yüklenemedi"));
+      document.head.appendChild(s);
+    });
   }
 
-  function parse(text) {
-    const raw = (text || "").replace(/\r/g, "");
-    const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
+  function parseIdText(text) {
+    const clean = (text || "").replace(/\s+/g, " ").trim();
+    const noMatch = clean.match(/\b\d{5,12}\b/);
+    const schoolNo = noMatch ? noMatch[0] : "";
 
-    // Okul No: 3–10 haneli sayı
-    let okulNo = "";
-    for (const line of lines) {
-      const m = line.match(/\b\d{3,10}\b/);
-      if (m) { okulNo = m[0]; break; }
+    // T.C. / REPUBLIC OF TURKEY gibi satırları atla
+    const lines = (text || "").split("\n").map(l => l.trim()).filter(Boolean);
+    const skip = /(t\.?c\.?|türkiye|republic|kimlik|identity|soyad|surname|adı|given|doğum|birth|no)/i;
+    const candidates = lines.filter(l => !skip.test(l) && l.length > 1);
+
+    let firstName = "";
+    let lastName = "";
+    if (candidates.length >= 2) {
+      // Basit yaklaşım: son iki anlamlı satırı ad-soyad kabul et
+      firstName = candidates[candidates.length - 2];
+      lastName = candidates[candidates.length - 1];
+    } else if (candidates.length === 1) {
+      firstName = candidates[0];
     }
 
-    // Ad Soyad: 2–5 kelime, sadece harf + boşluk
-    const etiketler = new Set([
-      "T.C.", "TC", "KİMLİK", "KIMLIK", "NO", "NUMARA",
-      "ADI", "SOYADI", "ADI SOYADI", "OKUL", "OKUL NO",
-      "ÖĞRENCİ", "OGRENCI", "KART", "KART NO", "TÜRKİYE", "TURKIYE",
-    ]);
-    let adSoyad = "";
-    for (const line of lines) {
-      if (/\d/.test(line)) continue;
-      const temiz = line.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü\s.]/g, "").replace(/\./g, "").trim();
-      if (temiz.length < 5) continue;
-      if (etiketler.has(temiz.toLocaleUpperCase("tr-TR"))) continue;
-
-      const kelimeler = temiz.split(/\s+/).filter(Boolean);
-      if (kelimeler.length >= 2 && kelimeler.length <= 5) {
-        adSoyad = kelimeler
-          .map((w) => w.charAt(0).toLocaleUpperCase("tr-TR") + w.slice(1).toLocaleLowerCase("tr-TR"))
-          .join(" ");
-        break;
-      }
-    }
-
-    return { okulNo, adSoyad, rawText: raw };
+    return { schoolNo, firstName, lastName };
   }
 
-  return { recognize, parse };
+  async function terminate() {
+    if (worker) { try { await worker.terminate(); } catch {} worker = null; }
+  }
+
+  return { startCamera, stopCamera, recognize, terminate };
 })();
