@@ -2,31 +2,174 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#1e293b" />
-<title>NFC Yoklama</title>
-<link rel="manifest" href="./manifest.json" />
-<link rel="stylesheet" href="./styles.css" />
-<link rel="apple-touch-icon" href="./icons/icon-192.png" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0f172a" />
+<title>NFC Yoklama Sistemi</title>
+<!-- Tesseract OCR Kütüphanesi -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-light: #334155;
+    --primary: #3b82f6;
+    --primary-hover: #2563eb;
+    --success: #10b981;
+    --danger: #ef4444;
+    --text: #f8fafc;
+    --text-muted: #94a3b8;
+    --border: #334155;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: linear-gradient(160deg, #0f172a 0%, #1e1b4b 100%);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 90px;
+  }
+
+  /* HEADER */
+  header {
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .logo { font-size: 28px; }
+  h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.5px; }
+  .subtitle { font-size: 11px; color: var(--text-muted); }
+
+  main { padding: 16px; max-width: 800px; margin: 0 auto; }
+
+  /* CARDS */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .card h2 { font-size: 14px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+
+  /* FORMS */
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .field span { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+  input, select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 15px;
+    width: 100%;
+    outline: none;
+    transition: border 0.2s;
+  }
+  input:focus, select:focus { border-color: var(--primary); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 140px; }
+
+  /* BUTTONS */
+  .btn {
+    border: none;
+    padding: 14px 16px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--primary); color: white; box-shadow: 0 4px 12px rgba(59,130,246,0.3); }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-secondary { background: var(--surface-light); color: white; }
+  .btn-danger { background: var(--danger); color: white; }
+
+  /* BADGES & LISTS */
+  .badge { background: var(--primary); color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+  ul { list-style: none; }
+  li {
+    background: var(--bg);
+    padding: 12px;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border: 1px solid transparent;
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+  .empty { color: var(--text-muted); font-style: italic; justify-content: center; background: transparent; border: none; }
+
+  /* TABBAR */
+  .tabbar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    display: flex; background: rgba(15, 23, 42, 0.95);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+    padding: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    z-index: 50;
+  }
+  .tabbar button {
+    flex: 1; background: transparent; border: none; color: var(--text-muted);
+    padding: 10px; font-size: 12px; font-weight: 600; border-radius: 10px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tabbar button.active { color: white; background: var(--surface-light); }
+  
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; animation: fadeIn 0.3s ease; }
+
+  /* MODAL */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100; backdrop-filter: blur(4px); }
+  .modal.hidden { display: none; }
+  .modal-content { background: var(--surface); border-radius: 16px; padding: 20px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; border: 1px solid var(--border); box-shadow: 0 20px 40px rgba(0,0,0,0.5); }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  
+  /* TABLE */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--text-muted); background: var(--surface); position: sticky; top: 0; }
+  td:first-child, th:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 2; }
+  .att-yes { color: var(--success); font-weight: bold; }
+  .att-no { color: var(--border); }
+  
+  video { width: 100%; border-radius: 10px; margin-top: 10px; background: #000; max-height: 200px; object-fit: cover; display: none; }
+</style>
 </head>
 <body>
-<header class="app-header">
-  <div class="brand">
-    <span class="logo">📡</span>
-    <div>
-      <h1>NFC Yoklama</h1>
-      <p class="subtitle">Hızlı &amp; Güvenli Ders Yoklaması</p>
-    </div>
+
+<header>
+  <span class="logo">📡</span>
+  <div>
+    <h1>NFC Yoklama</h1>
+    <p class="subtitle">Hızlı ve Güvenli Ders Yoklaması</p>
   </div>
 </header>
 
 <main>
-  <!-- ================= YOKLAMA ================= -->
+  <!-- YOKLAMA SEKMESİ -->
   <section id="tab-yoklama" class="tab-panel active">
     <div class="card">
       <div class="row">
         <label class="field">
-          <span>Ders</span>
+          <span>Ders Seçin</span>
           <select id="lessonSelect"></select>
         </label>
         <label class="field">
@@ -34,104 +177,67 @@
           <select id="weekSelect"></select>
         </label>
       </div>
-      <button id="startScanBtn" class="btn btn-primary btn-block">
-        📶 Yoklama Al (NFC Tara)
-      </button>
-      <p id="nfcStatus" class="status"></p>
+      <button id="startScanBtn" class="btn btn-primary">📶 Yoklama Al (NFC Tara)</button>
+      <p id="nfcStatus" style="text-align:center; font-size:12px; margin-top:10px; color:var(--text-muted);"></p>
     </div>
 
     <div class="card">
-      <h2>Bu Hafta Gelenler <span id="presentCount" class="badge">0</span></h2>
-      <ul id="liveList" class="live-list">
-        <li class="empty">Henüz kimse okutmadı.</li>
-      </ul>
-    </div>
-
-    <div class="card">
-      <h2>Ders Listesi</h2>
-      <ul id="enrolledList" class="enrolled-list">
-        <li class="empty">Ders seçin.</li>
-      </ul>
+      <h2>Gelenler <span id="presentCount" class="badge">0</span></h2>
+      <ul id="liveList"><li class="empty">Henüz kimse okutmadı.</li></ul>
     </div>
   </section>
 
-  <!-- ================= RAPOR ================= -->
+  <!-- RAPOR SEKMESİ -->
   <section id="tab-rapor" class="tab-panel">
     <div class="card">
       <label class="field">
-        <span>Ders</span>
+        <span>Rapor İçin Ders Seçin</span>
         <select id="reportLessonSelect"></select>
       </label>
     </div>
     <div class="card table-wrap">
-      <table id="reportTable" class="report-table">
+      <table id="reportTable">
         <thead></thead>
         <tbody></tbody>
       </table>
-      <p id="reportEmpty" class="empty" style="display:none;">Bu derste kayıtlı öğrenci yok.</p>
-    </div>
-    <div class="card">
-      <button id="exportCsvBtn" class="btn btn-secondary btn-block">📥 CSV Olarak İndir</button>
     </div>
   </section>
 
-  <!-- ================= AYARLAR ================= -->
+  <!-- AYARLAR SEKMESİ -->
   <section id="tab-ayarlar" class="tab-panel">
     <div class="card">
-      <h2>Dersler</h2>
-      <ul id="lessonManageList" class="manage-list"></ul>
+      <h2>Ders Yönetimi</h2>
+      <ul id="manageLessonList"></ul>
       <div class="row" style="margin-top:12px;">
-        <input id="newLessonName" class="input" type="text" placeholder="Yeni ders adı" />
-        <button id="addLessonBtn" class="btn btn-primary">＋ Ekle</button>
+        <input id="newLessonName" type="text" placeholder="Yeni Ders Adı" />
+        <button id="addLessonBtn" class="btn btn-primary" style="flex:0.5;">Ekle</button>
       </div>
     </div>
     <div class="card">
-      <h2>Veri Yedekleme</h2>
-      <div class="row">
-        <button id="exportJsonBtn" class="btn btn-secondary">JSON Dışa Aktar</button>
-        <label class="btn btn-secondary" style="text-align:center;">
-          JSON İçe Aktar
-          <input id="importJsonInput" type="file" accept="application/json" hidden />
-        </label>
-      </div>
-      <button id="resetAllBtn" class="btn btn-danger btn-block" style="margin-top:12px;">
-        🗑️ Tüm Verileri Sil
-      </button>
+      <h2>Veri Yönetimi</h2>
+      <button id="resetBtn" class="btn btn-danger" style="margin-top:10px;">Tüm Verileri Sıfırla</button>
     </div>
   </section>
 </main>
 
-<!-- ================= KİMLİK TANITMA MODAL ================= -->
+<!-- KİMLİK TANITMA MODALI -->
 <div id="identityModal" class="modal hidden">
   <div class="modal-content">
-    <h2>Kimlik Tanıtma</h2>
-    <p class="muted">Kart sisteme kayıtlı değil. Lütfen bilgileri girin.</p>
-
-    <label class="field">
-      <span>Kart UID</span>
-      <input id="uidInput" class="input" readonly />
-    </label>
-    <label class="field">
-      <span>Okul No</span>
-      <input id="schoolNoInput" class="input" type="text" inputmode="numeric" />
-    </label>
-    <label class="field">
-      <span>Ad</span>
-      <input id="firstNameInput" class="input" type="text" />
-    </label>
-    <label class="field">
-      <span>Soyad</span>
-      <input id="lastNameInput" class="input" type="text" />
-    </label>
-
-    <button id="scanIdBtn" class="btn btn-secondary btn-block">📷 Kimlik Kartını Tara (OCR)</button>
-
-    <video id="ocrVideo" class="ocr-video hidden" autoplay playsinline muted></video>
-    <p id="ocrStatus" class="status"></p>
+    <h2 style="margin-bottom:10px;">Kimlik Tanıtma</h2>
+    <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;">Kart sisteme kayıtlı değil. Bilgileri girin.</p>
+    
+    <label class="field"><span>Kart UID</span><input id="uidInput" readonly style="background:var(--surface-light);" /></label>
+    <label class="field"><span>Okul No</span><input id="schoolNoInput" type="text" inputmode="numeric" /></label>
+    <label class="field"><span>Ad</span><input id="firstNameInput" type="text" /></label>
+    <label class="field"><span>Soyad</span><input id="lastNameInput" type="text" /></label>
+    
+    <button id="ocrBtn" class="btn btn-secondary" style="margin-bottom:10px;">📷 Kamera ile Tara (OCR)</button>
+    <video id="ocrVideo" autoplay playsinline muted></video>
+    <p id="ocrStatus" style="font-size:12px; text-align:center; color:var(--primary);"></p>
 
     <div class="modal-actions">
-      <button id="cancelIdentityBtn" class="btn btn-secondary">İptal</button>
-      <button id="saveIdentityBtn" class="btn btn-primary">Kaydet &amp; Geldi İşaretle</button>
+      <button id="cancelModalBtn" class="btn btn-secondary">İptal</button>
+      <button id="saveModalBtn" class="btn btn-primary">Kaydet</button>
     </div>
   </div>
 </div>
@@ -142,9 +248,308 @@
   <button data-tab="ayarlar">⚙️ Ayarlar</button>
 </nav>
 
-<script src="./storage.js"></script>
-<script src="./nfc.js"></script>
-<script src="./ocr.js"></script>
-<script src="./app.js"></script>
+<script>
+// --- VERİ YÖNETİMİ (LOCALSTORAGE) ---
+const DB = {
+  get: (k, def) => JSON.parse(localStorage.getItem(k)) || def,
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+  
+  init: () => {
+    if (!localStorage.getItem('nfc_lessons')) {
+      const def = [1,2,3,4,5].map(i => ({ id: 'id_'+i, name: 'Ders '+i, students: [] }));
+      DB.set('nfc_lessons', def);
+    }
+    if (!localStorage.getItem('nfc_students')) DB.set('nfc_students', {});
+    if (!localStorage.getItem('nfc_att')) DB.set('nfc_att', {});
+  },
+  
+  getLessons: () => DB.get('nfc_lessons', []),
+  getStudents: () => DB.get('nfc_students', {}),
+  getAtt: () => DB.get('nfc_att', {})
+};
+
+// --- DEĞİŞKENLER ---
+let currentTab = 'yoklama';
+let currentLessonId = '';
+let currentWeek = 1;
+let isScanning = false;
+let nfcAbort = null;
+let tesseractWorker = null;
+let cameraStream = null;
+
+// --- YARDIMCILAR ---
+const $ = s => document.querySelector(s);
+const toast = msg => {
+  const el = document.createElement('div');
+  el.textContent = msg;
+  el.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#334155;color:#fff;padding:10px 20px;border-radius:10px;font-size:14px;z-index:999;box-shadow:0 4px 12px rgba(0,0,0,0.5);';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2500);
+};
+
+// --- SEKME MANTIĞI ---
+document.querySelectorAll('.tabbar button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tabbar button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    $(`#tab-${btn.dataset.tab}`).classList.add('active');
+    if(btn.dataset.tab === 'rapor') renderReport();
+    if(btn.dataset.tab === 'ayarlar') renderManageLessons();
+  };
+});
+
+// --- ARAYÜZ GÜNCELLEMELERİ ---
+function updateSelects() {
+  const lessons = DB.getLessons();
+  const opts = lessons.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+  $('#lessonSelect').innerHTML = opts;
+  $('#reportLessonSelect').innerHTML = opts;
+  if(lessons.length) {
+    currentLessonId = lessons[0].id;
+    $('#lessonSelect').value = currentLessonId;
+    $('#reportLessonSelect').value = currentLessonId;
+  }
+  updateLiveList();
+}
+
+function updateLiveList() {
+  if(!currentLessonId) return;
+  const lesson = DB.getLessons().find(l => l.id === currentLessonId);
+  const att = DB.getAtt()[currentLessonId] || {};
+  const students = DB.getStudents();
+  
+  const present = lesson.students.filter(sid => att[sid] && att[sid][currentWeek]);
+  $('#presentCount').textContent = present.length;
+  
+  $('#liveList').innerHTML = present.length 
+    ? present.map(sid => `<li><span>✅ ${students[sid].firstName} ${students[sid].lastName}</span><span style="color:var(--text-muted);font-size:12px;">${students[sid].schoolNo}</span></li>`).join('')
+    : '<li class="empty">Henüz kimse okutmadı.</li>';
+}
+
+// --- YOKLAMA & NFC ---
+$('#lessonSelect').onchange = (e) => { currentLessonId = e.target.value; updateLiveList(); };
+$('#weekSelect').onchange = (e) => { currentWeek = parseInt(e.target.value); updateLiveList(); };
+
+for(let i=1; i<=14; i++) $('#weekSelect').innerHTML += `<option value="${i}">${i}. Hafta</option>`;
+
+$('#startScanBtn').onclick = async () => {
+  if(isScanning) {
+    if(nfcAbort) nfcAbort.abort();
+    isScanning = false;
+    $('#startScanBtn').textContent = '📶 Yoklama Al (NFC Tara)';
+    $('#nfcStatus').textContent = '';
+    return;
+  }
+  
+  if(!('NDEFReader' in window)) {
+    return toast('❌ Bu cihaz Web NFC desteklemiyor. Android Chrome kullanın.');
+  }
+
+  try {
+    const ndef = new NDEFReader();
+    nfcAbort = new AbortController();
+    await ndef.scan({ signal: nfcAbort.signal });
+    
+    isScanning = true;
+    $('#startScanBtn').textContent = '⏹️ Taramayı Durdur';
+    $('#nfcStatus').textContent = 'Kartınızı telefonun arkasına okutun...';
+    
+    ndef.onreading = (event) => {
+      const uid = event.serialNumber;
+      if(uid) handleUid(uid);
+    };
+  } catch(e) {
+    toast('NFC Hatası: ' + e.message);
+  }
+};
+
+function handleUid(uid) {
+  const lesson = DB.getLessons().find(l => l.id === currentLessonId);
+  const students = DB.getStudents();
+  const att = DB.getAtt();
+  
+  const studentId = Object.keys(students).find(id => students[id].uid === uid);
+  
+  if(studentId && lesson.students.includes(studentId)) {
+    // Kayıtlı öğrenci
+    if(!att[currentLessonId]) att[currentLessonId] = {};
+    if(!att[currentLessonId][studentId]) att[currentLessonId][studentId] = {};
+    att[currentLessonId][studentId][currentWeek] = true;
+    DB.set('nfc_att', att);
+    
+    updateLiveList();
+    if(navigator.vibrate) navigator.vibrate(100);
+    toast('✅ ' + students[studentId].firstName + ' yoklamaya eklendi.');
+  } else {
+    // Yeni kart
+    $('#uidInput').value = uid;
+    $('#schoolNoInput').value = '';
+    $('#firstNameInput').value = '';
+    $('#lastNameInput').value = '';
+    $('#identityModal').classList.remove('hidden');
+  }
+}
+
+// --- MODAL & OCR İŞLEMLERİ ---
+$('#cancelModalBtn').onclick = () => {
+  $('#identityModal').classList.add('hidden');
+  if(cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+};
+
+$('#saveModalBtn').onclick = () => {
+  const uid = $('#uidInput').value;
+  const no = $('#schoolNoInput').value.trim();
+  const ad = $('#firstNameInput').value.trim();
+  const soyad = $('#lastNameInput').value.trim();
+  
+  if(!no || !ad || !soyad) return toast('Lütfen tüm alanları doldurun.');
+  
+  const students = DB.getStudents();
+  const newId = 'std_' + Date.now();
+  students[newId] = { id: newId, uid, schoolNo: no, firstName: ad, lastName: soyad };
+  DB.set('nfc_students', students);
+  
+  const lessons = DB.getLessons();
+  const lesson = lessons.find(l => l.id === currentLessonId);
+  lesson.students.push(newId);
+  DB.set('nfc_lessons', lessons);
+  
+  // 14 haftalık kayıt
+  const att = DB.getAtt();
+  if(!att[currentLessonId]) att[currentLessonId] = {};
+  att[currentLessonId][newId] = {};
+  for(let w=1; w<=14; w++) att[currentLessonId][newId][w] = (w === currentWeek);
+  DB.set('nfc_att', att);
+  
+  $('#identityModal').classList.add('hidden');
+  updateLiveList();
+  toast('✅ Öğrenci kaydedildi.');
+};
+
+$('#ocrBtn').onclick = async () => {
+  const video = $('#ocrVideo');
+  const status = $('#ocrStatus');
+  
+  try {
+    status.textContent = 'Kamera açılıyor...';
+    video.style.display = 'block';
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = cameraStream;
+    
+    status.textContent = 'Lütfen karta odaklanın, okunuyor...';
+    
+    if(!tesseractWorker) {
+      tesseractWorker = await Tesseract.createWorker('tur');
+    }
+    
+    const { data: { text } } = await tesseractWorker.recognize(video);
+    
+    // Basit metin ayıklama
+    const lines = text.split('\n').map(s => s.trim()).filter(s => s.length > 2);
+    const noMatch = text.match(/\b\d{5,10}\b/);
+    
+    if(noMatch) $('#schoolNoInput').value = noMatch[0];
+    if(lines.length >= 2) {
+      $('#firstNameInput').value = lines[lines.length-2];
+      $('#lastNameInput').value = lines[lines.length-1];
+    }
+    
+    status.textContent = '✅ Okundu, bilgileri kontrol edin.';
+  } catch(e) {
+    status.textContent = '❌ Okuma hatası: ' + e.message;
+  } finally {
+    if(cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+    setTimeout(() => { video.style.display = 'none'; status.textContent = ''; }, 2500);
+  }
+};
+
+// --- RAPORLAMA ---
+function renderReport() {
+  const lid = $('#reportLessonSelect').value;
+  const lesson = DB.getLessons().find(l => l.id === lid);
+  const students = DB.getStudents();
+  const att = DB.getAtt()[lid] || {};
+  
+  if(!lesson || lesson.students.length === 0) {
+    $('#reportTable').innerHTML = '<tr><td class="empty">Kayıtlı öğrenci yok.</td></tr>';
+    return;
+  }
+  
+  let html = '<thead><tr><th>Öğrenci</th>';
+  for(let w=1; w<=14; w++) html += `<th>H${w}</th>`;
+  html += '<th>Toplam</th></tr></thead><tbody>';
+  
+  lesson.students.forEach(sid => {
+    const s = students[sid];
+    if(!s) return;
+    let total = 0;
+    html += `<tr><td>${s.firstName} ${s.lastName}<br><small style="color:var(--text-muted)">${s.schoolNo}</small></td>`;
+    for(let w=1; w<=14; w++) {
+      const ok = att[sid] && att[sid][w];
+      if(ok) total++;
+      html += `<td>${ok ? '<span class="att-yes">✔</span>' : '<span class="att-no">-</span>'}</td>`;
+    }
+    html += `<td class="att-yes">${total}</td></tr>`;
+  });
+  
+  html += '</tbody>';
+  $('#reportTable').innerHTML = html;
+}
+
+$('#reportLessonSelect').onchange = renderReport;
+
+// --- AYARLAR ---
+function renderManageLessons() {
+  const lessons = DB.getLessons();
+  $('#manageLessonList').innerHTML = lessons.map(l => `
+    <li>
+      <input type="text" value="${l.name}" onchange="renameLesson('${l.id}', this.value)" style="flex:1; padding:8px; font-size:14px;" />
+      <button class="btn btn-danger" onclick="deleteLesson('${l.id}')" style="width:auto; padding:8px 12px;">Sil</button>
+    </li>
+  `).join('');
+}
+
+window.renameLesson = (id, newName) => {
+  const lessons = DB.getLessons();
+  lessons.find(l => l.id === id).name = newName || 'İsimsiz';
+  DB.set('nfc_lessons', lessons);
+  updateSelects();
+};
+
+window.deleteLesson = (id) => {
+  if(!confirm('Bu ders ve tüm verileri silinsin mi?')) return;
+  let lessons = DB.getLessons().filter(l => l.id !== id);
+  DB.set('nfc_lessons', lessons);
+  let att = DB.getAtt();
+  delete att[id];
+  DB.set('nfc_att', att);
+  updateSelects();
+  renderManageLessons();
+  renderReport();
+};
+
+$('#addLessonBtn').onclick = () => {
+  const name = $('#newLessonName').value.trim();
+  if(!name) return toast('Ders adı girin.');
+  const lessons = DB.getLessons();
+  lessons.push({ id: 'id_'+Date.now(), name, students: [] });
+  DB.set('nfc_lessons', lessons);
+  $('#newLessonName').value = '';
+  updateSelects();
+  renderManageLessons();
+};
+
+$('#resetBtn').onclick = () => {
+  if(confirm('TÜM veriler silinecek! Emin misiniz?')) {
+    localStorage.clear();
+    location.reload();
+  }
+};
+
+// --- BAŞLAT ---
+DB.init();
+updateSelects();
+</script>
 </body>
 </html>
