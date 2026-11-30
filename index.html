@@ -1,203 +1,150 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#4f46e5" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NFC Yoklama</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js" defer></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#1e293b" />
+<title>NFC Yoklama</title>
+<link rel="manifest" href="./manifest.json" />
+<link rel="stylesheet" href="./styles.css" />
+<link rel="apple-touch-icon" href="./icons/icon-192.png" />
 </head>
 <body>
-
 <header class="app-header">
-  <div class="header-inner">
-    <div class="header-logo">📋</div>
-    <div class="header-text">
+  <div class="brand">
+    <span class="logo">📡</span>
+    <div>
       <h1>NFC Yoklama</h1>
-      <p id="header-subtitle">Hazır</p>
+      <p class="subtitle">Hızlı &amp; Güvenli Ders Yoklaması</p>
     </div>
   </div>
 </header>
 
-<main class="app-main">
-
-  <!-- ============ YOKLAMA ============ -->
-  <section id="tab-attendance" class="tab-panel active">
-    <div id="nfc-banner" class="banner banner-warn hidden"></div>
-
+<main>
+  <!-- ================= YOKLAMA ================= -->
+  <section id="tab-yoklama" class="tab-panel active">
     <div class="card">
-      <div class="card-header">
-        <h2>Yoklama Bilgileri</h2>
+      <div class="row">
+        <label class="field">
+          <span>Ders</span>
+          <select id="lessonSelect"></select>
+        </label>
+        <label class="field">
+          <span>Hafta</span>
+          <select id="weekSelect"></select>
+        </label>
       </div>
-      <div class="field-grid">
-        <div class="field">
-          <label for="att-course-select">Ders</label>
-          <select id="att-course-select"></select>
-        </div>
-        <div class="field">
-          <label for="att-week-select">Hafta</label>
-          <select id="att-week-select"></select>
-        </div>
-      </div>
-
-      <div class="action-row">
-        <button id="start-scan-btn" class="btn btn-primary btn-lg">
-          <span class="btn-icon">📡</span>
-          <span>Yoklama Al</span>
-        </button>
-        <button id="stop-scan-btn" class="btn btn-danger btn-lg hidden">
-          <span class="btn-icon">⏹</span>
-          <span>Durdur</span>
-        </button>
-      </div>
-
-      <button id="manual-scan-btn" class="link-btn">
-        ⌨️ Kart olmadan manuel giriş
+      <button id="startScanBtn" class="btn btn-primary btn-block">
+        📶 Yoklama Al (NFC Tara)
       </button>
-
-      <div id="scan-status" class="status">Hazır</div>
+      <p id="nfcStatus" class="status"></p>
     </div>
 
     <div class="card">
-      <div class="card-header">
-        <h2>Bu Haftaki Yoklama</h2>
-        <span id="attendance-count" class="pill">0</span>
-      </div>
-      <ul id="attendance-list" class="list"></ul>
+      <h2>Bu Hafta Gelenler <span id="presentCount" class="badge">0</span></h2>
+      <ul id="liveList" class="live-list">
+        <li class="empty">Henüz kimse okutmadı.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>Ders Listesi</h2>
+      <ul id="enrolledList" class="enrolled-list">
+        <li class="empty">Ders seçin.</li>
+      </ul>
     </div>
   </section>
 
-  <!-- ============ RAPOR ============ -->
-  <section id="tab-report" class="tab-panel">
+  <!-- ================= RAPOR ================= -->
+  <section id="tab-rapor" class="tab-panel">
     <div class="card">
-      <div class="field">
-        <label for="report-course-select">Ders</label>
-        <select id="report-course-select"></select>
-      </div>
-      <div id="report-summary" class="report-summary"></div>
-      <div id="report-area" class="report-wrap"></div>
+      <label class="field">
+        <span>Ders</span>
+        <select id="reportLessonSelect"></select>
+      </label>
+    </div>
+    <div class="card table-wrap">
+      <table id="reportTable" class="report-table">
+        <thead></thead>
+        <tbody></tbody>
+      </table>
+      <p id="reportEmpty" class="empty" style="display:none;">Bu derste kayıtlı öğrenci yok.</p>
+    </div>
+    <div class="card">
+      <button id="exportCsvBtn" class="btn btn-secondary btn-block">📥 CSV Olarak İndir</button>
     </div>
   </section>
 
-  <!-- ============ AYARLAR ============ -->
-  <section id="tab-settings" class="tab-panel">
+  <!-- ================= AYARLAR ================= -->
+  <section id="tab-ayarlar" class="tab-panel">
     <div class="card">
-      <div class="card-header">
-        <h2>Ders Yönetimi</h2>
+      <h2>Dersler</h2>
+      <ul id="lessonManageList" class="manage-list"></ul>
+      <div class="row" style="margin-top:12px;">
+        <input id="newLessonName" class="input" type="text" placeholder="Yeni ders adı" />
+        <button id="addLessonBtn" class="btn btn-primary">＋ Ekle</button>
       </div>
-      <ul id="course-list" class="list course-list"></ul>
-      <form id="add-course-form" class="add-form">
-        <input type="text" id="new-course-name" placeholder="Yeni ders adı" autocomplete="off" required />
-        <button type="submit" class="btn btn-primary">Ekle</button>
-      </form>
     </div>
-
     <div class="card">
-      <div class="card-header">
-        <h2>Veri Yönetimi</h2>
+      <h2>Veri Yedekleme</h2>
+      <div class="row">
+        <button id="exportJsonBtn" class="btn btn-secondary">JSON Dışa Aktar</button>
+        <label class="btn btn-secondary" style="text-align:center;">
+          JSON İçe Aktar
+          <input id="importJsonInput" type="file" accept="application/json" hidden />
+        </label>
       </div>
-      <div class="action-row">
-        <button id="export-btn" class="btn btn-secondary">💾 Yedek Al</button>
-        <button id="reset-btn" class="btn btn-danger">🗑️ Sıfırla</button>
-      </div>
-      <p class="muted-note">
-        Tüm veriler bu tarayıcıda saklanır. Başka cihaza taşımak için yedek alın.
-      </p>
+      <button id="resetAllBtn" class="btn btn-danger btn-block" style="margin-top:12px;">
+        🗑️ Tüm Verileri Sil
+      </button>
     </div>
   </section>
-
 </main>
 
-<!-- ============ ALT NAVİGASYON (MOBİL) ============ -->
-<nav class="bottom-nav" id="bottom-nav">
-  <button class="nav-btn active" data-tab="attendance">
-    <span class="nav-icon">📡</span>
-    <span>Yoklama</span>
-  </button>
-  <button class="nav-btn" data-tab="report">
-    <span class="nav-icon">📊</span>
-    <span>Rapor</span>
-  </button>
-  <button class="nav-btn" data-tab="settings">
-    <span class="nav-icon">⚙️</span>
-    <span>Ayarlar</span>
-  </button>
+<!-- ================= KİMLİK TANITMA MODAL ================= -->
+<div id="identityModal" class="modal hidden">
+  <div class="modal-content">
+    <h2>Kimlik Tanıtma</h2>
+    <p class="muted">Kart sisteme kayıtlı değil. Lütfen bilgileri girin.</p>
+
+    <label class="field">
+      <span>Kart UID</span>
+      <input id="uidInput" class="input" readonly />
+    </label>
+    <label class="field">
+      <span>Okul No</span>
+      <input id="schoolNoInput" class="input" type="text" inputmode="numeric" />
+    </label>
+    <label class="field">
+      <span>Ad</span>
+      <input id="firstNameInput" class="input" type="text" />
+    </label>
+    <label class="field">
+      <span>Soyad</span>
+      <input id="lastNameInput" class="input" type="text" />
+    </label>
+
+    <button id="scanIdBtn" class="btn btn-secondary btn-block">📷 Kimlik Kartını Tara (OCR)</button>
+
+    <video id="ocrVideo" class="ocr-video hidden" autoplay playsinline muted></video>
+    <p id="ocrStatus" class="status"></p>
+
+    <div class="modal-actions">
+      <button id="cancelIdentityBtn" class="btn btn-secondary">İptal</button>
+      <button id="saveIdentityBtn" class="btn btn-primary">Kaydet &amp; Geldi İşaretle</button>
+    </div>
+  </div>
+</div>
+
+<nav class="tabbar">
+  <button data-tab="yoklama" class="active">📶 Yoklama</button>
+  <button data-tab="rapor">📊 Rapor</button>
+  <button data-tab="ayarlar">⚙️ Ayarlar</button>
 </nav>
 
-<!-- ============ KİMLİK TANITMA MODALI ============ -->
-<div id="enroll-modal" class="modal hidden">
-  <div class="modal-content">
-    <div class="modal-header">
-      <h2>Yeni Öğrenci Kaydı</h2>
-      <button type="button" class="modal-close" data-close="enroll-modal">✕</button>
-    </div>
-    <p class="modal-info">Bu kart sisteme kayıtlı değil. Lütfen öğrenci bilgilerini girin.</p>
-    <form id="enroll-form">
-      <div class="field">
-        <label>Kart UID</label>
-        <input type="text" id="enroll-uid" readonly class="mono" />
-      </div>
-      <div class="field">
-        <label for="enroll-okulno">Okul No</label>
-        <input type="text" id="enroll-okulno" inputmode="numeric" required autocomplete="off" />
-      </div>
-      <div class="field">
-        <label for="enroll-adsoyad">Ad Soyad</label>
-        <input type="text" id="enroll-adsoyad" required autocomplete="off" />
-      </div>
-
-      <input type="file" id="ocr-file-input" accept="image/*" capture="environment" hidden />
-      <button type="button" id="ocr-btn" class="btn btn-secondary btn-block">
-        📷 Kimlik Kartını Tara (OCR)
-      </button>
-      <div id="ocr-status" class="status"></div>
-
-      <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" data-close="enroll-modal">İptal</button>
-        <button type="submit" class="btn btn-primary">Kaydet</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- ============ MANUEL UID MODALI ============ -->
-<div id="manual-uid-modal" class="modal hidden">
-  <div class="modal-content modal-small">
-    <div class="modal-header">
-      <h2>Manuel UID Girişi</h2>
-      <button type="button" class="modal-close" data-close="manual-uid-modal">✕</button>
-    </div>
-    <p class="modal-info">Test veya kart okuyucu olmadan yoklama için UID girin. Gerçek kart UID'sine benzemesi gerekmez.</p>
-    <div class="field">
-      <label for="manual-uid-input">UID</label>
-      <input type="text" id="manual-uid-input" placeholder="04:A2:1B:5C" autocomplete="off" class="mono" />
-    </div>
-    <div class="modal-actions">
-      <button type="button" id="manual-uid-random" class="btn btn-secondary">🎲 Rastgele</button>
-      <button type="button" id="manual-uid-submit" class="btn btn-primary">Devam</button>
-    </div>
-  </div>
-</div>
-
-<div id="toast-container" class="toast-container"></div>
-
-<script src="js/storage.js"></script>
-<script src="js/nfc.js"></script>
-<script src="js/ocr.js"></script>
-<script src="js/report.js"></script>
-<script src="js/app.js"></script>
-<script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW:", e));
-    });
-  }
-</script>
+<script src="./storage.js"></script>
+<script src="./nfc.js"></script>
+<script src="./ocr.js"></script>
+<script src="./app.js"></script>
 </body>
 </html>
