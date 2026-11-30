@@ -92,6 +92,7 @@
   .btn-primary { background: var(--primary); color: white; box-shadow: 0 4px 12px rgba(59,130,246,0.3); }
   .btn-primary:hover { background: var(--primary-hover); }
   .btn-secondary { background: var(--surface-light); color: white; }
+  .btn-success { background: var(--success); color: white; box-shadow: 0 4px 12px rgba(16,185,129,0.3); }
   .btn-danger { background: var(--danger); color: white; }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -142,7 +143,16 @@
   .att-yes { color: var(--success); font-weight: bold; }
   .att-no { color: var(--border); }
   
-  video { width: 100%; border-radius: 10px; margin-top: 10px; background: #000; max-height: 250px; object-fit: cover; display: none; }
+  /* KAMERA ALANI */
+  .camera-container {
+    margin-top: 10px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #000;
+    position: relative;
+    display: none;
+  }
+  video { width: 100%; max-height: 250px; object-fit: cover; display: block; }
   #ocrStatus { text-align: center; font-size: 13px; color: var(--primary); margin-top: 8px; font-weight: bold; }
 </style>
 </head>
@@ -213,7 +223,7 @@
 <div id="identityModal" class="modal hidden">
   <div class="modal-content">
     <h2 style="margin-bottom:10px;">Kimlik Tanıtma</h2>
-    <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;">Kart sisteme kayıtlı değil veya okunamadı. Bilgileri kontrol edip girin.</p>
+    <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;">Bilgileri kontrol edip kaydedin.</p>
     
     <label class="field"><span>Kart UID / Seri No</span><input id="uidInput" readonly style="background:var(--surface-light);" /></label>
     <label class="field"><span>Okul No</span><input id="schoolNoInput" type="text" inputmode="numeric" /></label>
@@ -221,7 +231,13 @@
     <label class="field"><span>Soyad</span><input id="lastNameInput" type="text" /></label>
     
     <button id="ocrBtn" class="btn btn-secondary" style="margin-bottom:10px;">📷 Kamera ile Tara (OCR)</button>
-    <video id="ocrVideo" autoplay playsinline muted></video>
+    
+    <!-- KAMERA ALANI -->
+    <div id="cameraContainer" class="camera-container">
+      <video id="ocrVideo" autoplay playsinline muted></video>
+    </div>
+    <button id="captureBtn" class="btn btn-success hidden" style="margin-top:10px;">📸 Fotoğraf Çek ve Oku</button>
+    
     <p id="ocrStatus"></p>
 
     <div class="modal-actions">
@@ -313,6 +329,7 @@ $('#weekSelect').onchange = (e) => { currentWeek = parseInt(e.target.value); upd
 
 for(let i=1; i<=14; i++) $('#weekSelect').innerHTML += `<option value="${i}">${i}. Hafta</option>`;
 
+// --- NFC ---
 $('#startScanBtn').onclick = async () => {
   if(isScanning) {
     if(nfcAbort) nfcAbort.abort();
@@ -337,7 +354,6 @@ $('#startScanBtn').onclick = async () => {
     
     ndef.onreading = (event) => {
       let uid = event.serialNumber;
-      
       if (!uid) {
         const decoder = new TextDecoder();
         for (const record of event.message.records) {
@@ -351,7 +367,7 @@ $('#startScanBtn').onclick = async () => {
       if(uid) {
         handleUid(uid);
       } else {
-        toast('Kart algılandı ancak UID okunamadı. Lütfen manuel girin.');
+        toast('Kart algılandı ancak UID okunamadı.');
         $('#uidInput').value = "BILINMEYEN_" + Date.now();
         $('#schoolNoInput').value = '';
         $('#firstNameInput').value = '';
@@ -389,6 +405,7 @@ function handleUid(uid) {
   }
 }
 
+// --- MODAL & KAMERA YÖNETİMİ ---
 $('#cancelModalBtn').onclick = () => {
   $('#identityModal').classList.add('hidden');
   stopCamera();
@@ -399,9 +416,11 @@ function stopCamera() {
     cameraStream.getTracks().forEach(t => t.stop());
     cameraStream = null;
   }
-  $('#ocrVideo').style.display = 'none';
+  $('#cameraContainer').style.display = 'none';
+  $('#captureBtn').classList.add('hidden');
   $('#ocrStatus').textContent = '';
   $('#ocrBtn').disabled = false;
+  $('#ocrBtn').classList.remove('hidden');
   $('#ocrBtn').textContent = '📷 Kamera ile Tara (OCR)';
 }
 
@@ -435,102 +454,117 @@ $('#saveModalBtn').onclick = () => {
   toast('✅ Öğrenci kaydedildi.');
 };
 
-// OCR VE KAMERA (GÜNCELLENDİ)
+// 1. ADIM: Kamerayı Aç (Çekim yapma, sadece göster)
 $('#ocrBtn').onclick = async () => {
-  const video = $('#ocrVideo');
-  const status = $('#ocrStatus');
-  const btn = $('#ocrBtn');
-  
   try {
-    btn.disabled = true;
-    btn.textContent = 'Kamera Açılıyor...';
-    video.style.display = 'block';
+    $('#ocrBtn').disabled = true;
+    $('#ocrBtn').textContent = 'Kamera Açılıyor...';
     
+    $('#cameraContainer').style.display = 'block';
     cameraStream = await navigator.mediaDevices.getUserMedia({ 
       video: { facingMode: 'environment' } 
     });
-    video.srcObject = cameraStream;
+    $('#ocrVideo').srcObject = cameraStream;
     
-    await new Promise(r => setTimeout(r, 1500));
+    // Butonları ayarla
+    $('#ocrBtn').classList.add('hidden');
+    $('#captureBtn').classList.remove('hidden');
+    $('#ocrStatus').textContent = 'Kartı hizalayın ve "Fotoğraf Çek" butonuna basın.';
     
-    status.textContent = '📸 Fotoğraf çekildi, okunuyor... (5 sn sürebilir)';
+  } catch(e) {
+    stopCamera();
+    $('#ocrStatus').textContent = '❌ Kamera Hatası: ' + e.message;
+  }
+};
+
+// 2. ADIM: Kullanıcı Butona Basınca Fotoğrafı Çek ve Oku
+$('#captureBtn').onclick = async () => {
+  const video = $('#ocrVideo');
+  const status = $('#ocrStatus');
+  const captureBtn = $('#captureBtn');
+  
+  try {
+    captureBtn.disabled = true;
+    captureBtn.textContent = '⏳ Okunuyor...';
+    status.textContent = 'Fotoğraf işleniyor, lütfen bekleyin...';
     
-    stopCamera(); 
-    video.style.display = 'block'; 
-    
-    if(!tesseractWorker) {
-      tesseractWorker = await Tesseract.createWorker('tur');
-    }
-    
+    // Canvas ile o anki görüntüyü çek
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0);
     
+    // Fotoğraf çekildi, kamerayı kapat
+    stopCamera();
+    status.textContent = 'Metin okunuyor... (5 sn sürebilir)';
+    
+    if(!tesseractWorker) {
+      tesseractWorker = await Tesseract.createWorker('tur');
+    }
+    
+    // OCR İşlemi
     const { data: { text } } = await tesseractWorker.recognize(canvas);
     
-    // --- YENİ METİN AYIKLAMA MANTIĞI ---
+    // --- GELİŞMİŞ METİN AYIKLAMA MANTIĞI ---
     let schoolNo = "";
     let firstName = "";
     let lastName = "";
-    let fullName = "";
-
-    // 1. Okul Numarasını Bul (6-12 haneli sayı)
+    
+    // 1. Okul No Bul
     const noMatch = text.match(/\b\d{6,12}\b/);
     if (noMatch) schoolNo = noMatch[0];
 
-    // 2. Satırları kontrol et, "Adı Soyadı" veya "Name Surname" ara
+    // 2. Sadece "Adı Soyadı" veya "Name Surname" satırını bul
     const lines = text.split('\n');
+    let targetLine = "";
+
     for (let i = 0; i < lines.length; i++) {
       let line = lines[i].trim();
       
-      if (/adı soyadı|name surname|ad soyad/i.test(line)) {
+      // "Adı Soyadı", "Adi Soyadi", "Name Surname" gibi etiketleri ara
+      if (/(adı soyadı|adi soyadi|name surname|ad soyad)/i.test(line)) {
+        
+        // Eğer metin ve etiket aynı satırdaysa (örn: "Adı Soyadı : MEHMET TOPAL")
         if (line.includes(':')) {
-          fullName = line.split(':')[1].trim();
+          targetLine = line.split(':')[1].trim();
         } else if (line.includes('-')) {
-          fullName = line.split('-')[1].trim();
-        } else if (i + 1 < lines.length) {
-          fullName = lines[i+1].trim();
+          targetLine = line.split('-')[1].trim();
+        } 
+        // Eğer etiket tek başınaysa, bir sonraki satırı al (örn: "Adı Soyadı \n MEHMET TOPAL")
+        else if (i + 1 < lines.length) {
+          targetLine = lines[i+1].trim();
         }
-        if (fullName) break;
+        
+        if (targetLine) break; // Bulduysak döngüden çık
       }
     }
 
-    // 3. Eğer etiket bulunamadıysa, tamamen büyük harflerden oluşan isim satırını bul (Yedek Plan)
-    if (!fullName) {
-      for (let i = 0; i < lines.length; i++) {
-        let line = lines[i].trim();
-        if (/^[A-ZÇĞİÖŞÜ\s]{5,30}$/.test(line) && line.includes(' ')) {
-           if (!/ÜNİVERSİTE|KARTI|KİMLİK|BÖLÜM|YÜKSEKOKUL|MYO|ÖĞRENCİ|NAME/i.test(line)) {
-             fullName = line;
-             break;
-           }
-        }
-      }
-    }
-
-    // 4. FullName'i Ad ve Soyad olarak ikiye böl
-    if (fullName) {
-      // Başındaki/sonundaki özel karakterleri temizle
-      fullName = fullName.replace(/[0-9:.,\/-]/g, '').trim();
-      const parts = fullName.split(/\s+/);
+    // 3. İsmi temizle ve parçala
+    if (targetLine) {
+      // Sadece harfleri ve boşlukları bırak
+      targetLine = targetLine.replace(/[^a-zA-ZğĞüÜşŞıİöÖçÇ\s]/g, '').trim();
+      targetLine = targetLine.replace(/\s+/g, ' '); // Fazla boşlukları temizle
+      
+      const parts = targetLine.split(' ');
       if (parts.length > 1) {
-        lastName = parts.pop();
-        firstName = parts.join(' ');
+        lastName = parts.pop(); // Son kelime soyad
+        firstName = parts.join(' '); // Kalanlar ad
       } else if (parts.length === 1) {
         firstName = parts[0];
       }
     }
 
-    // Sonuçları inputlara yaz
-    if(schoolNo) $('#schoolNoInput').value = schoolNo;
-    if(firstName) $('#firstNameInput').value = firstName;
-    if(lastName) $('#lastNameInput').value = lastName;
+    // Sonuçları inputlara doldur
+    if (schoolNo) $('#schoolNoInput').value = schoolNo;
+    if (firstName) $('#firstNameInput').value = firstName;
+    if (lastName) $('#lastNameInput').value = lastName;
     
-    status.textContent = '✅ Okundu, bilgileri kontrol edin.';
-    video.style.display = 'none';
-    btn.disabled = false;
-    btn.textContent = '📷 Tekrar Tara';
+    // Eğer bulamadıysa kullanıcıya bildir
+    if (!firstName && !lastName) {
+      status.innerHTML = '⚠️ İsim bulunamadı, lütfen manuel girin. <br> (Numara: ' + (schoolNo || 'Bulunamadı') + ')';
+    } else {
+      status.textContent = '✅ Okundu, lütfen kontrol edin.';
+    }
     
   } catch(e) {
     status.textContent = '❌ Hata: ' + e.message;
@@ -538,6 +572,7 @@ $('#ocrBtn').onclick = async () => {
   }
 };
 
+// --- RAPORLAMA ---
 function renderReport() {
   const lid = $('#reportLessonSelect').value;
   const lesson = DB.getLessons().find(l => l.id === lid);
@@ -572,6 +607,7 @@ function renderReport() {
 
 $('#reportLessonSelect').onchange = renderReport;
 
+// --- AYARLAR ---
 function renderManageLessons() {
   const lessons = DB.getLessons();
   $('#manageLessonList').innerHTML = lessons.map(l => `
