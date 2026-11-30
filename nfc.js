@@ -1,75 +1,46 @@
-const NFC = (function () {
-  let reader = null;
-  let abortController = null;
-  let scanning = false;
+const NFC = (() => {
+  let controller = null;
+  let active = false;
 
   function isSupported() {
     return "NDEFReader" in window;
   }
 
-  function isSecure() {
-    return (
-      location.protocol === "https:" ||
-      location.hostname === "localhost" ||
-      location.hostname === "127.0.0.1"
-    );
-  }
-
-  async function start(onUid, onStatus) {
-    if (!isSecure()) {
-      onStatus && onStatus("Web NFC için HTTPS gerekir.", "error");
-      return false;
-    }
+  async function start(onUid, onError) {
     if (!isSupported()) {
-      onStatus && onStatus(
-        "Bu tarayıcı Web NFC desteklemiyor. Android + Chrome gerekir. Manuel girişi kullanabilirsiniz.",
-        "warn"
-      );
+      onError?.("Bu cihaz/tarayıcı Web NFC desteklemiyor. Android Chrome gerekir.");
       return false;
     }
-
-    stop();
-
     try {
-      reader = new NDEFReader();
-      abortController = new AbortController();
+      if (!controller) controller = new NDEFReader();
+      controller.onreading = null;
+      controller.onreadingerror = null;
 
-      reader.onreading = (event) => {
+      await controller.scan();
+
+      controller.onreading = (event) => {
         const uid = event.serialNumber;
-        console.log("[NFC] Kart okundu:", uid);
-        if (uid && typeof onUid === "function") onUid(uid);
-        else onStatus && onStatus("Kart UID'si okunamadı.", "warn");
+        if (uid) onUid?.(uid);
       };
-      reader.onreadingerror = () => {
-        onStatus && onStatus("NFC okuma hatası. Kartı yaklaştırıp tekrar deneyin.", "warn");
+      controller.onreadingerror = () => {
+        onError?.("Kart okunamadı. Tekrar deneyin.");
       };
-
-      await reader.scan({ signal: abortController.signal });
-      scanning = true;
-      onStatus && onStatus("📡 Tarama aktif. Kartınızı telefonunuza yaklaştırın.", "ok");
+      active = true;
       return true;
-    } catch (err) {
-      console.error("[NFC] Başlatma hatası:", err);
-      onStatus && onStatus("NFC başlatılamadı: " + err.message, "error");
-      stop();
+    } catch (e) {
+      onError?.("NFC başlatılamadı: " + e.message);
       return false;
     }
   }
 
-  function stop() {
-    if (abortController) {
-      try { abortController.abort(); } catch (e) {}
-      abortController = null;
+  async function stop() {
+    if (controller) {
+      try { controller.onreading = null; controller.onreadingerror = null; } catch {}
     }
-    if (reader) {
-      reader.onreading = null;
-      reader.onreadingerror = null;
-    }
-    reader = null;
-    scanning = false;
+    active = false;
   }
 
-  function isActive() { return scanning; }
+  const isActive = () => active;
 
-  return { isSupported, isSecure, start, stop, isActive };
+  return { isSupported, start, stop, isActive };
 })();
