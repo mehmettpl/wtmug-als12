@@ -1,27 +1,43 @@
 (function () {
   "use strict";
 
+  // ---------- Yardımcılar ----------
+  const $ = (id) => document.getElementById(id);
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+    );
+  }
+
+  // ---------- Toast ----------
+  window.showToast = function (message, type) {
+    const c = $("toast-container");
+    if (!c) return;
+    const t = document.createElement("div");
+    t.className = "toast toast-" + (type || "info");
+    t.textContent = message;
+    c.appendChild(t);
+    setTimeout(() => {
+      t.classList.add("hiding");
+      setTimeout(() => t.remove(), 260);
+    }, 2800);
+  };
+
   // ---------- Durum ----------
   let data = Storage.load();
-  let currentEnroll = null; // { uid, courseId, week }
+  let currentEnroll = null;
   let lastUid = "";
   let lastUidTime = 0;
 
-  // ---------- Yardımcılar ----------
-  function $(id) { return document.getElementById(id); }
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    }[c]));
+  // ---------- Header ----------
+  function setHeader(text) {
+    const el = $("header-subtitle");
+    if (el) el.textContent = text;
   }
 
   function setScanStatus(msg, type) {
     const el = $("scan-status");
+    if (!el) return;
     el.textContent = msg;
     el.className = "status " + (type || "");
   }
@@ -32,19 +48,23 @@
 
   // ---------- Sekmeler ----------
   function initTabs() {
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active");
-        const panel = $("tab-" + btn.dataset.tab);
-        if (panel) panel.classList.add("active");
-        if (btn.dataset.tab === "report") renderReport();
-      });
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
   }
 
-  // ---------- Seçimleri doldur ----------
+  function switchTab(tab) {
+    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    const panel = $("tab-" + tab);
+    if (panel) panel.classList.add("active");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (tab === "report") renderReport();
+    if (tab === "settings") renderCourseList();
+  }
+
+  // ---------- Seçim doldur ----------
   function populateCourseSelects() {
     ["att-course-select", "report-course-select"].forEach((id) => {
       const sel = $(id);
@@ -54,23 +74,17 @@
       data.courses.forEach((c) => {
         const opt = document.createElement("option");
         opt.value = c.id;
-        opt.textContent = c.name;
+        opt.textContent = c.name + " (" + c.students.length + ")";
         sel.appendChild(opt);
       });
-      // Önceki seçim geçerliyse koru, yoksa activeCourseId, yoksa ilk ders
-      if (prev && data.courses.some((c) => c.id === prev)) {
-        sel.value = prev;
-      } else if (
-        data.activeCourseId &&
-        data.courses.some((c) => c.id === data.activeCourseId)
-      ) {
-        sel.value = data.activeCourseId;
-      }
+      if (prev && data.courses.some((c) => c.id === prev)) sel.value = prev;
+      else if (data.activeCourseId && data.courses.some((c) => c.id === data.activeCourseId)) sel.value = data.activeCourseId;
     });
   }
 
   function populateWeekSelect() {
     const sel = $("att-week-select");
+    if (!sel) return;
     sel.innerHTML = "";
     for (let w = 1; w <= 14; w++) {
       const opt = document.createElement("option");
@@ -83,8 +97,7 @@
 
   // ---------- Yoklama ----------
   function getAttCourse() {
-    const id = $("att-course-select").value;
-    return data.courses.find((c) => c.id === id);
+    return data.courses.find((c) => c.id === $("att-course-select").value);
   }
   function getAttWeek() {
     return parseInt($("att-week-select").value, 10) || 1;
@@ -94,30 +107,33 @@
     const course = getAttCourse();
     const week = getAttWeek();
     const list = $("attendance-list");
-    if (!course) { list.innerHTML = ""; return; }
+    const count = $("attendance-count");
+    if (!course) { list.innerHTML = ""; if (count) count.textContent = "0"; return; }
 
-    const present = course.students.filter(
-      (s) => s.attendance && s.attendance[week]
-    );
+    const present = course.students.filter((s) => s.attendance && s.attendance[week]);
+    if (count) count.textContent = String(present.length);
+
     if (present.length === 0) {
-      list.innerHTML = '<li class="empty">Bu hafta henüz kimse yoklamada değil.</li>';
+      list.innerHTML = '<div class="empty-state"><div class="icon">📋</div><p>Bu hafta henüz kimse yoklamada değil.</p></div>';
       return;
     }
     list.innerHTML = present
-      .map(
-        (s) =>
-          `<li>✅ <strong>${escapeHtml(s.okulNo)}</strong> – ${escapeHtml(s.adSoyad)}</li>`
+      .map((s) =>
+        `<li class="list-item">
+          <span style="font-size:20px">✅</span>
+          <div class="li-main">
+            <div class="li-title">${escapeHtml(s.adSoyad)}</div>
+            <div class="li-sub">No: ${escapeHtml(s.okulNo)}</div>
+          </div>
+        </li>`
       )
       .join("");
   }
 
-  // ---------- NFC akışı ----------
+  // ---------- NFC / Manuel akış ----------
   async function handleStartScan() {
     const course = getAttCourse();
-    if (!course) {
-      setScanStatus("Önce bir ders seçin.", "error");
-      return;
-    }
+    if (!course) { setScanStatus("Önce bir ders seçin.", "error"); return; }
     const week = getAttWeek();
 
     data.activeCourseId = course.id;
@@ -132,6 +148,7 @@
     if (ok) {
       $("start-scan-btn").classList.add("hidden");
       $("stop-scan-btn").classList.remove("hidden");
+      setHeader(course.name + " · Hafta " + week + " · Taranıyor");
     }
   }
 
@@ -140,49 +157,40 @@
     $("start-scan-btn").classList.remove("hidden");
     $("stop-scan-btn").classList.add("hidden");
     setScanStatus("Tarama durduruldu.", "");
+    setHeader("Hazır");
   }
 
   function handleUid(rawUid, courseId, week) {
-    const uid = rawUid.toUpperCase().trim();
+    const uid = String(rawUid || "").toUpperCase().trim();
+    if (!uid) return;
 
-    // Debounce: aynı kartı 2 sn içinde ikinci kez okutmayı yok say
+    // Debounce
     const now = Date.now();
     if (uid === lastUid && now - lastUidTime < 2000) return;
     lastUid = uid;
     lastUidTime = now;
 
-    // Güncel veriyi çek
     data = Storage.load();
     const course = data.courses.find((c) => c.id === courseId);
-    if (!course) return;
+    if (!course) { console.warn("[UID] Ders bulunamadı:", courseId); return; }
 
-    // Modal zaten açıksa yeni kartla ezme
     if (!$("enroll-modal").classList.contains("hidden")) {
-      setScanStatus(
-        "⚠️ Kayıt formu açık. Önce mevcut formu tamamlayın veya iptal edin.",
-        "warn"
-      );
+      setScanStatus("⚠️ Kayıt formu açık. Önce onu tamamlayın.", "warn");
       return;
     }
 
-    const student = course.students.find(
-      (s) => (s.uid || "").toUpperCase() === uid
-    );
+    const student = course.students.find((s) => (s.uid || "").toUpperCase() === uid);
 
     if (student) {
       if (student.attendance[week]) {
-        setScanStatus(
-          `⚠️ ${student.adSoyad} bu hafta zaten yoklamada.`,
-          "warn"
-        );
+        setScanStatus(`⚠️ ${student.adSoyad} bu hafta zaten yoklamada.`, "warn");
+        showToast(student.adSoyad + " zaten işaretli", "warn");
         return;
       }
       student.attendance[week] = true;
       Storage.save(data);
-      setScanStatus(
-        `✅ ${student.okulNo} – ${student.adSoyad} "Geldi" işaretlendi.`,
-        "ok"
-      );
+      setScanStatus(`✅ ${student.okulNo} – ${student.adSoyad} "Geldi" işaretlendi.`, "ok");
+      showToast(student.adSoyad + " eklendi", "success");
       renderAttendanceList();
       vibrate(120);
     } else {
@@ -191,7 +199,7 @@
     }
   }
 
-  // ---------- Kimlik Tanıtma ----------
+  // ---------- Kayıt ----------
   function openEnrollModal(uid, courseId, week) {
     currentEnroll = { uid, courseId, week };
     $("enroll-uid").value = uid;
@@ -200,6 +208,7 @@
     $("ocr-status").textContent = "";
     $("ocr-status").className = "status";
     $("enroll-modal").classList.remove("hidden");
+    setTimeout(() => $("enroll-okulno").focus(), 100);
   }
 
   function closeEnrollModal() {
@@ -216,7 +225,7 @@
     const adSoyad = $("enroll-adsoyad").value.trim();
 
     if (!okulNo || !adSoyad) {
-      alert("Okul No ve Ad Soyad zorunludur.");
+      showToast("Okul No ve Ad Soyad zorunludur", "error");
       return;
     }
 
@@ -224,40 +233,34 @@
     const course = data.courses.find((c) => c.id === courseId);
     if (!course) { closeEnrollModal(); return; }
 
-    // Aynı UID kontrolü
     if (course.students.some((s) => (s.uid || "").toUpperCase() === uid)) {
-      alert("Bu kart bu derste zaten kayıtlı.");
+      showToast("Bu kart bu derste zaten kayıtlı", "error");
       closeEnrollModal();
       return;
     }
 
-    // Aynı okul no kontrolü (uyarı)
     if (course.students.some((s) => s.okulNo === okulNo)) {
-      if (!confirm("Bu okul numarası zaten kayıtlı. Yine de eklemek istiyor musunuz?")) {
-        return;
-      }
+      if (!confirm("Bu okul numarası zaten kayıtlı. Yine de eklemek istiyor musunuz?")) return;
     }
 
-    // 14 haftalık kayıt: yalnızca bulunduğumuz hafta "Geldi"
     const attendance = {};
     for (let w = 1; w <= 14; w++) attendance[w] = w === week;
 
     course.students.push({ uid, okulNo, adSoyad, attendance });
-    Storage.save(data);
-
-    closeEnrollModal();
-    setScanStatus(
-      `✅ Yeni öğrenci "${adSoyad}" kaydedildi ve bu hafta "Geldi" işaretlendi.`,
-      "ok"
-    );
-    renderAttendanceList();
-    vibrate(150);
+    if (Storage.save(data)) {
+      closeEnrollModal();
+      setScanStatus(`✅ "${adSoyad}" kaydedildi ve bu hafta "Geldi" işaretlendi.`, "ok");
+      showToast(adSoyad + " kaydedildi", "success");
+      renderAttendanceList();
+      populateCourseSelects();
+      vibrate(150);
+    } else {
+      showToast("Kayıt başarısız", "error");
+    }
   }
 
   // ---------- OCR ----------
-  function handleOcrClick() {
-    $("ocr-file-input").click();
-  }
+  function handleOcrClick() { $("ocr-file-input").click(); }
 
   async function handleOcrFile(e) {
     const file = e.target.files && e.target.files[0];
@@ -267,9 +270,7 @@
       statusEl.textContent = "OCR başlatılıyor…";
       statusEl.className = "status warn";
 
-      const text = await OCR.recognize(file, (msg) => {
-        statusEl.textContent = msg;
-      });
+      const text = await OCR.recognize(file, (msg) => { statusEl.textContent = msg; });
       const parsed = OCR.parse(text);
 
       if (parsed.okulNo) $("enroll-okulno").value = parsed.okulNo;
@@ -279,8 +280,7 @@
         statusEl.textContent = "✓ OCR tamamlandı. Lütfen bilgileri kontrol edin.";
         statusEl.className = "status ok";
       } else {
-        statusEl.textContent =
-          "Metin bulundu ama ayrıştırılamadı. Lütfen bilgileri elle girin.";
+        statusEl.textContent = "Metin bulundu ama ayrıştırılamadı. Elle girin.";
         statusEl.className = "status warn";
         console.log("OCR ham metin:\n", parsed.rawText);
       }
@@ -289,32 +289,57 @@
       statusEl.textContent = "OCR hatası: " + err.message;
       statusEl.className = "status error";
     } finally {
-      e.target.value = ""; // aynı dosya tekrar seçilebilsin
+      e.target.value = "";
     }
   }
 
-  // ---------- Ayarlar / Dersler ----------
+  // ---------- Manuel UID ----------
+  function openManualModal() {
+    const course = getAttCourse();
+    if (!course) { showToast("Önce ders seçin", "warn"); return; }
+    $("manual-uid-input").value = "";
+    $("manual-uid-modal").classList.remove("hidden");
+    setTimeout(() => $("manual-uid-input").focus(), 100);
+  }
+
+  function handleManualSubmit() {
+    const uid = $("manual-uid-input").value.trim();
+    if (!uid) { showToast("UID girin", "warn"); return; }
+    const course = getAttCourse();
+    const week = getAttWeek();
+    $("manual-uid-modal").classList.add("hidden");
+    handleUid(uid, course.id, week);
+  }
+
+  function randomUid() {
+    const bytes = [];
+    for (let i = 0; i < 4; i++) bytes.push(Math.floor(Math.random() * 256).toString(16).padStart(2, "0").toUpperCase());
+    $("manual-uid-input").value = bytes.join(":");
+  }
+
+  // ---------- Dersler ----------
   function renderCourseList() {
     const list = $("course-list");
-    list.innerHTML = "";
-    data.courses.forEach((c) => {
-      const li = document.createElement("li");
-      li.className = "course-item";
-      li.innerHTML = `
-        <span class="course-name">${escapeHtml(c.name)}</span>
-        <span class="course-count">${c.students.length} öğr.</span>
-        <span class="course-actions">
-          <button type="button" class="btn-icon rename" data-id="${c.id}" title="Yeniden Adlandır">✏️</button>
-          <button type="button" class="btn-icon delete" data-id="${c.id}" title="Sil">🗑️</button>
-        </span>`;
-      list.appendChild(li);
-    });
-    list.querySelectorAll(".rename").forEach((b) =>
-      b.addEventListener("click", () => renameCourse(b.dataset.id))
-    );
-    list.querySelectorAll(".delete").forEach((b) =>
-      b.addEventListener("click", () => deleteCourse(b.dataset.id))
-    );
+    if (!list) return;
+    if (data.courses.length === 0) {
+      list.innerHTML = '<div class="empty-state"><div class="icon">📚</div><p>Henüz ders yok. Aşağıdan ekleyin.</p></div>';
+      return;
+    }
+    list.innerHTML = data.courses
+      .map((c) =>
+        `<li class="course-item">
+          <span class="course-name">${escapeHtml(c.name)}</span>
+          <span class="course-count">${c.students.length} öğr.</span>
+          <span class="course-actions">
+            <button class="icon-btn" data-rename="${c.id}" title="Yeniden Adlandır">✏️</button>
+            <button class="icon-btn" data-delete="${c.id}" title="Sil">🗑️</button>
+          </span>
+        </li>`
+      )
+      .join("");
+
+    list.querySelectorAll("[data-rename]").forEach((b) => b.addEventListener("click", () => renameCourse(b.dataset.rename)));
+    list.querySelectorAll("[data-delete]").forEach((b) => b.addEventListener("click", () => deleteCourse(b.dataset.delete)));
   }
 
   function renameCourse(id) {
@@ -327,56 +352,61 @@
       populateCourseSelects();
       renderCourseList();
       renderReport();
+      showToast("Ders adı güncellendi", "success");
     }
   }
 
   function deleteCourse(id) {
+    if (data.courses.length <= 1) {
+      showToast("En az bir ders kalmalı", "warn");
+      return;
+    }
     const c = data.courses.find((x) => x.id === id);
     if (!c) return;
     if (!confirm(`"${c.name}" silinecek. Tüm yoklama verileri de silinir. Emin misiniz?`)) return;
     data.courses = data.courses.filter((x) => x.id !== id);
-    if (data.activeCourseId === id) {
-      data.activeCourseId = data.courses[0] ? data.courses[0].id : null;
-    }
+    if (data.activeCourseId === id) data.activeCourseId = data.courses[0].id;
     Storage.save(data);
     populateCourseSelects();
     renderCourseList();
     renderAttendanceList();
     renderReport();
+    showToast("Ders silindi", "success");
   }
 
   function handleAddCourse(e) {
     e.preventDefault();
-    const name = $("new-course-name").value.trim();
-    if (!name) return;
-    data.courses.push({ id: Storage.genId(), name: name, students: [] });
-    Storage.save(data);
-    $("new-course-name").value = "";
-    populateCourseSelects();
-    renderCourseList();
+    const input = $("new-course-name");
+    const name = input.value.trim();
+    if (!name) { showToast("Ders adı boş olamaz", "warn"); return; }
+    data.courses.push({ id: Storage.genId(), name, students: [] });
+    if (Storage.save(data)) {
+      input.value = "";
+      populateCourseSelects();
+      renderCourseList();
+      showToast("Ders eklendi: " + name, "success");
+    }
   }
 
   // ---------- Rapor ----------
   function renderReport() {
     const id = $("report-course-select").value;
     const course = data.courses.find((c) => c.id === id);
-    Report.render(course, $("report-area"));
+    Report.render(course, $("report-area"), $("report-summary"));
   }
 
-  // ---------- Export / Reset ----------
+  // ---------- Yedek / Sıfırla ----------
   function handleExport() {
-    const blob = new Blob([JSON.stringify(data, null, 2)], {
-      type: "application/json",
-    });
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download =
-      "yoklama-yedek-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.download = "yoklama-yedek-" + new Date().toISOString().slice(0, 10) + ".json";
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    showToast("Yedek indirildi", "success");
   }
 
   function handleReset() {
@@ -388,63 +418,104 @@
     renderAttendanceList();
     renderReport();
     setScanStatus("Veriler sıfırlandı.", "ok");
+    showToast("Veriler sıfırlandı", "success");
+    setHeader("Hazır");
+  }
+
+  // ---------- Modal kapatma ----------
+  function initModals() {
+    document.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $(btn.dataset.close).classList.add("hidden");
+        if (btn.dataset.close === "enroll-modal") currentEnroll = null;
+      });
+    });
+    document.querySelectorAll(".modal").forEach((m) => {
+      m.addEventListener("click", (e) => {
+        if (e.target === m) {
+          m.classList.add("hidden");
+          if (m.id === "enroll-modal") currentEnroll = null;
+        }
+      });
+    });
   }
 
   // ---------- Başlat ----------
-  function init() {
-    initTabs();
-    populateCourseSelects();
-    populateWeekSelect();
-    renderCourseList();
-    renderAttendanceList();
-    renderReport();
-
-    // Olay dinleyicileri
+  function attachListeners() {
     $("start-scan-btn").addEventListener("click", handleStartScan);
     $("stop-scan-btn").addEventListener("click", handleStopScan);
+    $("manual-scan-btn").addEventListener("click", openManualModal);
 
     $("att-course-select").addEventListener("change", () => {
-      data = Storage.load();
       data.activeCourseId = $("att-course-select").value;
       Storage.save(data);
       renderAttendanceList();
     });
-
     $("att-week-select").addEventListener("change", () => {
-      data = Storage.load();
       data.activeWeek = getAttWeek();
       Storage.save(data);
       renderAttendanceList();
     });
-
     $("report-course-select").addEventListener("change", renderReport);
 
     $("enroll-form").addEventListener("submit", handleEnrollSubmit);
-    $("enroll-cancel").addEventListener("click", closeEnrollModal);
     $("ocr-btn").addEventListener("click", handleOcrClick);
     $("ocr-file-input").addEventListener("change", handleOcrFile);
+
+    $("manual-uid-submit").addEventListener("click", handleManualSubmit);
+    $("manual-uid-random").addEventListener("click", randomUid);
+    $("manual-uid-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleManualSubmit();
+    });
 
     $("add-course-form").addEventListener("submit", handleAddCourse);
     $("export-btn").addEventListener("click", handleExport);
     $("reset-btn").addEventListener("click", handleReset);
+  }
 
-    // Başlangıç uyarıları
-    if (
-      location.protocol !== "https:" &&
-      location.hostname !== "localhost" &&
-      location.hostname !== "127.0.0.1"
-    ) {
-      setScanStatus(
-        "⚠️ Uygulama HTTPS üzerinden açılmalı (NFC + Kamera için zorunlu).",
-        "error"
-      );
-    } else if (!NFC.isSupported()) {
-      setScanStatus(
-        "ℹ️ Bu tarayıcı Web NFC desteklemiyor. Android + Chrome kullanın.",
-        "warn"
-      );
-    } else {
-      setScanStatus("Hazır. Bir ders ve hafta seçip 'Yoklama Al' butonuna basın.", "");
+  function showEnvBanner() {
+    const banner = $("nfc-banner");
+    if (!banner) return;
+    if (!Storage.isAvailable()) {
+      banner.textContent = "⚠️ localStorage kullanılamıyor. Veriler kalıcı olmayacak. Gizli modu kapatın.";
+      banner.className = "banner banner-warn";
+      return;
+    }
+    if (!NFC.isSecure()) {
+      banner.textContent = "⚠️ HTTPS olmadan NFC ve kamera çalışmaz. GitHub Pages kullanın.";
+      banner.className = "banner banner-warn";
+      return;
+    }
+    if (!NFC.isSupported()) {
+      banner.innerHTML = "ℹ️ Bu tarayıcı <strong>Web NFC desteklemiyor</strong>. Gerçek yoklama için Android + Chrome kullanın. Test için <strong>⌨️ Kart olmadan manuel giriş</strong> butonunu deneyin.";
+      banner.className = "banner banner-info";
+    }
+  }
+
+  function init() {
+    try {
+      console.log("[App] Başlatılıyor…");
+      initTabs();
+      initModals();
+      populateCourseSelects();
+      populateWeekSelect();
+      renderCourseList();
+      renderAttendanceList();
+      renderReport();
+      attachListeners();
+      showEnvBanner();
+      setScanStatus("Hazır. Ders ve hafta seçip 'Yoklama Al' butonuna basın.", "");
+      setHeader("Hazır");
+      console.log("[App] Hazır. Dersler:", data.courses.length);
+    } catch (err) {
+      console.error("[App] Başlatma hatası:", err);
+      document.body.innerHTML =
+        '<div style="padding:24px;font-family:sans-serif;max-width:500px;margin:0 auto">' +
+        "<h1 style='color:#ef4444'>Uygulama başlatılamadı</h1>" +
+        "<p>Hata: <code>" + (err && err.message) + "</code></p>" +
+        "<p>Lütfen sayfayı yenileyin. Sorun devam ederse konsolu (F12) kontrol edin.</p>" +
+        '<button onclick="location.reload()" style="padding:10px 20px;background:#4f46e5;color:white;border:none;border-radius:8px;font-size:16px;cursor:pointer">Yenile</button>' +
+        "</div>";
     }
   }
 
