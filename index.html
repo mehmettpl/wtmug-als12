@@ -143,7 +143,6 @@
   .att-yes { color: var(--success); font-weight: bold; }
   .att-no { color: var(--border); }
   
-  /* KAMERA ALANI */
   .camera-container {
     margin-top: 10px;
     border-radius: 10px;
@@ -154,6 +153,20 @@
   }
   video { width: 100%; max-height: 250px; object-fit: cover; display: block; }
   #ocrStatus { text-align: center; font-size: 13px; color: var(--primary); margin-top: 8px; font-weight: bold; }
+  
+  .debug-text {
+    font-family: monospace;
+    font-size: 11px;
+    background: #000;
+    color: #10b981;
+    padding: 8px;
+    border-radius: 6px;
+    margin-top: 10px;
+    max-height: 100px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    display: none;
+  }
 </style>
 </head>
 <body>
@@ -223,7 +236,6 @@
 <div id="identityModal" class="modal hidden">
   <div class="modal-content">
     <h2 style="margin-bottom:10px;">Kimlik Tanıtma</h2>
-    <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;">Bilgileri kontrol edip kaydedin.</p>
     
     <label class="field"><span>Kart UID / Seri No</span><input id="uidInput" readonly style="background:var(--surface-light);" /></label>
     <label class="field"><span>Okul No</span><input id="schoolNoInput" type="text" inputmode="numeric" /></label>
@@ -232,13 +244,13 @@
     
     <button id="ocrBtn" class="btn btn-secondary" style="margin-bottom:10px;">📷 Kamera ile Tara (OCR)</button>
     
-    <!-- KAMERA ALANI -->
     <div id="cameraContainer" class="camera-container">
       <video id="ocrVideo" autoplay playsinline muted></video>
     </div>
     <button id="captureBtn" class="btn btn-success hidden" style="margin-top:10px;">📸 Fotoğraf Çek ve Oku</button>
     
     <p id="ocrStatus"></p>
+    <div id="debugText" class="debug-text"></div>
 
     <div class="modal-actions">
       <button id="cancelModalBtn" class="btn btn-secondary">İptal</button>
@@ -329,7 +341,6 @@ $('#weekSelect').onchange = (e) => { currentWeek = parseInt(e.target.value); upd
 
 for(let i=1; i<=14; i++) $('#weekSelect').innerHTML += `<option value="${i}">${i}. Hafta</option>`;
 
-// --- NFC ---
 $('#startScanBtn').onclick = async () => {
   if(isScanning) {
     if(nfcAbort) nfcAbort.abort();
@@ -372,6 +383,7 @@ $('#startScanBtn').onclick = async () => {
         $('#schoolNoInput').value = '';
         $('#firstNameInput').value = '';
         $('#lastNameInput').value = '';
+        $('#debugText').style.display = 'none';
         $('#identityModal').classList.remove('hidden');
       }
     };
@@ -401,11 +413,11 @@ function handleUid(uid) {
     $('#schoolNoInput').value = '';
     $('#firstNameInput').value = '';
     $('#lastNameInput').value = '';
+    $('#debugText').style.display = 'none';
     $('#identityModal').classList.remove('hidden');
   }
 }
 
-// --- MODAL & KAMERA YÖNETİMİ ---
 $('#cancelModalBtn').onclick = () => {
   $('#identityModal').classList.add('hidden');
   stopCamera();
@@ -454,11 +466,11 @@ $('#saveModalBtn').onclick = () => {
   toast('✅ Öğrenci kaydedildi.');
 };
 
-// 1. ADIM: Kamerayı Aç (Çekim yapma, sadece göster)
 $('#ocrBtn').onclick = async () => {
   try {
     $('#ocrBtn').disabled = true;
     $('#ocrBtn').textContent = 'Kamera Açılıyor...';
+    $('#debugText').style.display = 'none';
     
     $('#cameraContainer').style.display = 'block';
     cameraStream = await navigator.mediaDevices.getUserMedia({ 
@@ -466,7 +478,6 @@ $('#ocrBtn').onclick = async () => {
     });
     $('#ocrVideo').srcObject = cameraStream;
     
-    // Butonları ayarla
     $('#ocrBtn').classList.add('hidden');
     $('#captureBtn').classList.remove('hidden');
     $('#ocrStatus').textContent = 'Kartı hizalayın ve "Fotoğraf Çek" butonuna basın.';
@@ -477,7 +488,6 @@ $('#ocrBtn').onclick = async () => {
   }
 };
 
-// 2. ADIM: Kullanıcı Butona Basınca Fotoğrafı Çek ve Oku
 $('#captureBtn').onclick = async () => {
   const video = $('#ocrVideo');
   const status = $('#ocrStatus');
@@ -486,82 +496,107 @@ $('#captureBtn').onclick = async () => {
   try {
     captureBtn.disabled = true;
     captureBtn.textContent = '⏳ Okunuyor...';
-    status.textContent = 'Fotoğraf işleniyor, lütfen bekleyin...';
+    status.textContent = 'Görüntü işleniyor...';
     
-    // Canvas ile o anki görüntüyü çek
+    // Canvas ile fotoğrafı 2 kat büyüterek çek (OCR başarısını artırır)
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
+    const scale = 2; 
+    canvas.width = video.videoWidth * scale;
+    canvas.height = video.videoHeight * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     
-    // Fotoğraf çekildi, kamerayı kapat
+    // SİYAH BEYAZ FİLTRE (Arka planı temizleyip yazıları keskinleştirir)
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const gray = 0.299*r + 0.587*g + 0.114*b;
+      const val = gray < 140 ? 0 : 255; // 140 eşik değeri
+      data[i] = val;
+      data[i+1] = val;
+      data[i+2] = val;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    
     stopCamera();
-    status.textContent = 'Metin okunuyor... (5 sn sürebilir)';
+    status.textContent = 'Metin okunuyor... (Lütfen bekleyin)';
     
     if(!tesseractWorker) {
-      tesseractWorker = await Tesseract.createWorker('tur');
+      tesseractWorker = await Tesseract.createWorker('tur+eng');
     }
     
-    // OCR İşlemi
     const { data: { text } } = await tesseractWorker.recognize(canvas);
     
-    // --- GELİŞMİŞ METİN AYIKLAMA MANTIĞI ---
+    // --- HAM METNİ EKRANDA GÖSTER (Debug) ---
+    $('#debugText').style.display = 'block';
+    $('#debugText').textContent = text;
+
+    // --- METİN AYIKLAMA MANTIĞI ---
     let schoolNo = "";
     let firstName = "";
     let lastName = "";
     
-    // 1. Okul No Bul
+    // 1. Okul No (6-12 haneli)
     const noMatch = text.match(/\b\d{6,12}\b/);
     if (noMatch) schoolNo = noMatch[0];
 
-    // 2. Sadece "Adı Soyadı" veya "Name Surname" satırını bul
+    // 2. "Adı Soyadı" veya "Name Surname" satırını bul
     const lines = text.split('\n');
     let targetLine = "";
 
     for (let i = 0; i < lines.length; i++) {
       let line = lines[i].trim();
       
-      // "Adı Soyadı", "Adi Soyadi", "Name Surname" gibi etiketleri ara
-      if (/(adı soyadı|adi soyadi|name surname|ad soyad)/i.test(line)) {
-        
-        // Eğer metin ve etiket aynı satırdaysa (örn: "Adı Soyadı : MEHMET TOPAL")
+      if (/(ad[ıi]?\s*soyad[ıi]?|name\s*surname|ad soyad)/i.test(line)) {
         if (line.includes(':')) {
           targetLine = line.split(':')[1].trim();
         } else if (line.includes('-')) {
           targetLine = line.split('-')[1].trim();
-        } 
-        // Eğer etiket tek başınaysa, bir sonraki satırı al (örn: "Adı Soyadı \n MEHMET TOPAL")
-        else if (i + 1 < lines.length) {
+        } else if (i + 1 < lines.length) {
           targetLine = lines[i+1].trim();
         }
-        
-        if (targetLine) break; // Bulduysak döngüden çık
+        if (targetLine) break;
       }
     }
 
-    // 3. İsmi temizle ve parçala
-    if (targetLine) {
-      // Sadece harfleri ve boşlukları bırak
-      targetLine = targetLine.replace(/[^a-zA-ZğĞüÜşŞıİöÖçÇ\s]/g, '').trim();
-      targetLine = targetLine.replace(/\s+/g, ' '); // Fazla boşlukları temizle
+    // 3. Eğer etiket satırı bulunamadıysa veya boşsa, Kara Liste (Blacklist) yöntemiyle ismi bul
+    if (!targetLine || targetLine.length < 3) {
+      const ignoreList = ["TOKAT", "GAZİOSMANPAŞA", "GAZIOSMANPASA", "ÜNİVERSİTESİ", "UNIVERSITY", "ÖĞRENCİ", "OGRENCI", "KİMLİK", "KIMLIK", "KARTI", "STUDENT", "CARD", "MESLEK", "YÜKSEKOKULU", "YUKSEKOKULU", "BÖLÜM", "BOLUM", "YAZILIM", "YAZILIMI", "GELİŞTİRME", "GELISTIRME", "HIGHER", "SCHOOL", "DEPARTMENT"];
       
-      const parts = targetLine.split(' ');
-      if (parts.length > 1) {
-        lastName = parts.pop(); // Son kelime soyad
-        firstName = parts.join(' '); // Kalanlar ad
-      } else if (parts.length === 1) {
-        firstName = parts[0];
+      for (let i = 0; i < lines.length; i++) {
+         let words = lines[i].replace(/[^a-zA-ZğĞüÜşŞıİöÖçÇ\s]/g, '').trim().split(/\s+/);
+         // En az 2 kelime olan ve kara listede olmayan satırı bul
+         if (words.length >= 2) {
+            let validWords = words.filter(w => w.length > 1 && !ignoreList.includes(w.toUpperCase()));
+            if (validWords.length >= 2) {
+               targetLine = validWords.join(' ');
+               break;
+            }
+         }
       }
     }
 
-    // Sonuçları inputlara doldur
+    // 4. İsmi parçala
+    if (targetLine) {
+      targetLine = targetLine.replace(/[^a-zA-ZğĞüÜşŞıİöÖçÇ\s]/g, '').trim();
+      targetLine = targetLine.replace(/\s+/g, ' ');
+      const parts = targetLine.split(' ');
+      
+      if (parts.length >= 2) {
+        lastName = parts.pop().toUpperCase();
+        firstName = parts.join(' ').toUpperCase();
+      } else if (parts.length === 1) {
+        firstName = parts[0].toUpperCase();
+      }
+    }
+
     if (schoolNo) $('#schoolNoInput').value = schoolNo;
     if (firstName) $('#firstNameInput').value = firstName;
     if (lastName) $('#lastNameInput').value = lastName;
     
-    // Eğer bulamadıysa kullanıcıya bildir
     if (!firstName && !lastName) {
-      status.innerHTML = '⚠️ İsim bulunamadı, lütfen manuel girin. <br> (Numara: ' + (schoolNo || 'Bulunamadı') + ')';
+      status.innerHTML = '⚠️ İsim bulunamadı. Lütfen aşağıdaki metne bakıp manuel girin.';
     } else {
       status.textContent = '✅ Okundu, lütfen kontrol edin.';
     }
@@ -572,7 +607,6 @@ $('#captureBtn').onclick = async () => {
   }
 };
 
-// --- RAPORLAMA ---
 function renderReport() {
   const lid = $('#reportLessonSelect').value;
   const lesson = DB.getLessons().find(l => l.id === lid);
@@ -607,7 +641,6 @@ function renderReport() {
 
 $('#reportLessonSelect').onchange = renderReport;
 
-// --- AYARLAR ---
 function renderManageLessons() {
   const lessons = DB.getLessons();
   $('#manageLessonList').innerHTML = lessons.map(l => `
