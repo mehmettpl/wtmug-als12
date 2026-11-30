@@ -262,4 +262,189 @@ function renderReport() {
     for (let w = 1; w <= 14; w++) {
       const ok = !!map[String(w)];
       if (ok) total++;
-      row += `<td
+      row += `<td>${ok ? '<span class="att-yes">✔</span>' : '<span class="att-no">·</span>'}</td>`;
+    }
+    row += `<td class="total-col">${total}</td></tr>`;
+    body += row;
+  });
+  table.tBodies[0].innerHTML = body;
+}
+
+/* ---------- CSV ---------- */
+function exportCsv() {
+  const lessonId = $("#reportLessonSelect").value;
+  const lesson = Storage.getLesson(lessonId);
+  if (!lesson) return toast("Ders yok.");
+
+  const att = Storage.getAttendance(lessonId);
+  const students = Storage.getStudents();
+
+  let csv = "Okul No;Ad Soyad";
+  for (let w = 1; w <= 14; w++) csv += `;H${w}`;
+  csv += ";Toplam\n";
+
+  lesson.students.forEach(sid => {
+    const s = students[sid];
+    if (!s) return;
+    const map = att[sid] || {};
+    let total = 0;
+    let row = `${s.schoolNo};${s.firstName} ${s.lastName}`;
+    for (let w = 1; w <= 14; w++) {
+      const ok = !!map[String(w)];
+      if (ok) total++;
+      row += `;${ok ? "G" : "-"}`;
+    }
+    row += `;${total}`;
+    csv += row + "\n";
+  });
+
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${lesson.name}-rapor.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ---------- AYARLAR ---------- */
+function renderManageLessons() {
+  const list = $("#lessonManageList");
+  const lessons = Storage.getLessons();
+  if (!lessons.length) {
+    list.innerHTML = '<li class="empty">Ders yok.</li>';
+    return;
+  }
+  list.innerHTML = lessons.map(l => `
+    <li data-id="${l.id}">
+      <input class="input" data-id="${l.id}" value="${escapeHtml(l.name)}" />
+      <button class="btn btn-danger" data-del="${l.id}">Sil</button>
+    </li>
+  `).join("");
+
+  list.querySelectorAll("input[data-id]").forEach(inp => {
+    inp.addEventListener("change", () => {
+      Storage.updateLessonName(inp.dataset.id, inp.value.trim() || "İsimsiz Ders");
+      fillLessonSelects();
+    });
+  });
+  list.querySelectorAll("button[data-del]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (confirm("Bu ders ve tüm yoklama verisi silinsin mi?")) {
+        Storage.deleteLesson(btn.dataset.del);
+        fillLessonSelects();
+        renderManageLessons();
+        refreshYoklama();
+        renderReport();
+      }
+    });
+  });
+}
+
+/* ---------- YEDEKLEME ---------- */
+function exportJson() {
+  const data = Storage.exportAll();
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "nfc-yoklama-yedek.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJson(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      Storage.importAll(data);
+      fillLessonSelects();
+      refreshYoklama();
+      renderManageLessons();
+      renderReport();
+      toast("✅ Veriler içe aktarıldı.");
+    } catch (e) {
+      toast("❌ Geçersiz JSON.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* ---------- YARDIMCI: HTML ESCAPE ---------- */
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/* ---------- INIT ---------- */
+function init() {
+  Storage.init();
+  fillLessonSelects();
+  fillWeekSelect();
+  refreshYoklama();
+
+  // Sekmeler
+  $$(".tabbar button").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+  // Ders / hafta değişimi
+  $("#lessonSelect").addEventListener("change", () => {
+    state.currentLesson = $("#lessonSelect").value;
+    refreshYoklama();
+  });
+  $("#weekSelect").addEventListener("change", () => {
+    state.currentWeek = parseInt($("#weekSelect").value, 10);
+    localStorage.setItem("nfc_lastWeek", state.currentWeek);
+    refreshYoklama();
+  });
+  $("#reportLessonSelect").addEventListener("change", renderReport);
+
+  // NFC
+  $("#startScanBtn").addEventListener("click", () => {
+    if (state.scanning) stopScan();
+    else startScan();
+  });
+
+  // Kimlik modal
+  $("#saveIdentityBtn").addEventListener("click", saveIdentity);
+  $("#cancelIdentityBtn").addEventListener("click", closeIdentityModal);
+  $("#scanIdBtn").addEventListener("click", startOcr);
+
+  // Ayarlar
+  $("#addLessonBtn").addEventListener("click", () => {
+    const name = $("#newLessonName").value.trim();
+    if (!name) return toast("Ders adı girin.");
+    Storage.addLesson(name);
+    $("#newLessonName").value = "";
+    fillLessonSelects();
+    renderManageLessons();
+  });
+  $("#exportJsonBtn").addEventListener("click", exportJson);
+  $("#importJsonInput").addEventListener("change", (e) => {
+    if (e.target.files[0]) importJson(e.target.files[0]);
+    e.target.value = "";
+  });
+  $("#resetAllBtn").addEventListener("click", () => {
+    if (confirm("TÜM veriler silinecek. Emin misiniz?")) {
+      Storage.resetAll();
+      fillLessonSelects();
+      fillWeekSelect();
+      refreshYoklama();
+      renderManageLessons();
+      renderReport();
+      toast("Tüm veriler silindi.");
+    }
+  });
+  $("#exportCsvBtn").addEventListener("click", exportCsv);
+
+  // Service Worker
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}
+
+document.addEventListener("DOMContentLoaded", init);
