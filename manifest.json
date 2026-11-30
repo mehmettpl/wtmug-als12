@@ -1,0 +1,15 @@
+{
+  "name": "NFC Yoklama Sistemi",
+  "short_name": "Yoklama",
+  "description": "NFC ile öğrenci yoklaması alan PWA",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f5f9",
+  "theme_color": "#4f46e5",
+  "lang": "tr",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
