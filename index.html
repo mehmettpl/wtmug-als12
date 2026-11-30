@@ -30,7 +30,6 @@
     padding-bottom: 90px;
   }
 
-  /* HEADER */
   header {
     padding: 20px;
     display: flex;
@@ -49,7 +48,6 @@
 
   main { padding: 16px; max-width: 800px; margin: 0 auto; }
 
-  /* CARDS */
   .card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -60,7 +58,6 @@
   }
   .card h2 { font-size: 14px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
 
-  /* FORMS */
   .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
   .field span { font-size: 12px; color: var(--text-muted); font-weight: 600; }
   input, select {
@@ -78,7 +75,6 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; }
   .row > * { flex: 1; min-width: 140px; }
 
-  /* BUTTONS */
   .btn {
     border: none;
     padding: 14px 16px;
@@ -98,8 +94,8 @@
   .btn-primary:hover { background: var(--primary-hover); }
   .btn-secondary { background: var(--surface-light); color: white; }
   .btn-danger { background: var(--danger); color: white; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  /* BADGES & LISTS */
   .badge { background: var(--primary); color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
   ul { list-style: none; }
   li {
@@ -116,7 +112,6 @@
   @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
   .empty { color: var(--text-muted); font-style: italic; justify-content: center; background: transparent; border: none; }
 
-  /* TABBAR */
   .tabbar {
     position: fixed; bottom: 0; left: 0; right: 0;
     display: flex; background: rgba(15, 23, 42, 0.95);
@@ -135,13 +130,11 @@
   .tab-panel { display: none; }
   .tab-panel.active { display: block; animation: fadeIn 0.3s ease; }
 
-  /* MODAL */
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100; backdrop-filter: blur(4px); }
   .modal.hidden { display: none; }
   .modal-content { background: var(--surface); border-radius: 16px; padding: 20px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; border: 1px solid var(--border); box-shadow: 0 20px 40px rgba(0,0,0,0.5); }
   .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
   
-  /* TABLE */
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }
   th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -150,7 +143,8 @@
   .att-yes { color: var(--success); font-weight: bold; }
   .att-no { color: var(--border); }
   
-  video { width: 100%; border-radius: 10px; margin-top: 10px; background: #000; max-height: 200px; object-fit: cover; display: none; }
+  video { width: 100%; border-radius: 10px; margin-top: 10px; background: #000; max-height: 250px; object-fit: cover; display: none; }
+  #ocrStatus { text-align: center; font-size: 13px; color: var(--primary); margin-top: 8px; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -164,7 +158,7 @@
 </header>
 
 <main>
-  <!-- YOKLAMA SEKMESİ -->
+  <!-- YOKLAMA -->
   <section id="tab-yoklama" class="tab-panel active">
     <div class="card">
       <div class="row">
@@ -178,7 +172,7 @@
         </label>
       </div>
       <button id="startScanBtn" class="btn btn-primary">📶 Yoklama Al (NFC Tara)</button>
-      <p id="nfcStatus" style="text-align:center; font-size:12px; margin-top:10px; color:var(--text-muted);"></p>
+      <p id="nfcStatus" style="text-align:center; font-size:13px; margin-top:10px; color:var(--primary); font-weight:bold;"></p>
     </div>
 
     <div class="card">
@@ -187,7 +181,7 @@
     </div>
   </section>
 
-  <!-- RAPOR SEKMESİ -->
+  <!-- RAPOR -->
   <section id="tab-rapor" class="tab-panel">
     <div class="card">
       <label class="field">
@@ -203,7 +197,7 @@
     </div>
   </section>
 
-  <!-- AYARLAR SEKMESİ -->
+  <!-- AYARLAR -->
   <section id="tab-ayarlar" class="tab-panel">
     <div class="card">
       <h2>Ders Yönetimi</h2>
@@ -224,16 +218,16 @@
 <div id="identityModal" class="modal hidden">
   <div class="modal-content">
     <h2 style="margin-bottom:10px;">Kimlik Tanıtma</h2>
-    <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;">Kart sisteme kayıtlı değil. Bilgileri girin.</p>
+    <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;">Kart sisteme kayıtlı değil veya okunamadı. Bilgileri girin.</p>
     
-    <label class="field"><span>Kart UID</span><input id="uidInput" readonly style="background:var(--surface-light);" /></label>
+    <label class="field"><span>Kart UID / Seri No</span><input id="uidInput" readonly style="background:var(--surface-light);" /></label>
     <label class="field"><span>Okul No</span><input id="schoolNoInput" type="text" inputmode="numeric" /></label>
     <label class="field"><span>Ad</span><input id="firstNameInput" type="text" /></label>
     <label class="field"><span>Soyad</span><input id="lastNameInput" type="text" /></label>
     
     <button id="ocrBtn" class="btn btn-secondary" style="margin-bottom:10px;">📷 Kamera ile Tara (OCR)</button>
     <video id="ocrVideo" autoplay playsinline muted></video>
-    <p id="ocrStatus" style="font-size:12px; text-align:center; color:var(--primary);"></p>
+    <p id="ocrStatus"></p>
 
     <div class="modal-actions">
       <button id="cancelModalBtn" class="btn btn-secondary">İptal</button>
@@ -249,7 +243,7 @@
 </nav>
 
 <script>
-// --- VERİ YÖNETİMİ (LOCALSTORAGE) ---
+// --- VERİ YÖNETİMİ ---
 const DB = {
   get: (k, def) => JSON.parse(localStorage.getItem(k)) || def,
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
@@ -269,7 +263,6 @@ const DB = {
 };
 
 // --- DEĞİŞKENLER ---
-let currentTab = 'yoklama';
 let currentLessonId = '';
 let currentWeek = 1;
 let isScanning = false;
@@ -277,14 +270,13 @@ let nfcAbort = null;
 let tesseractWorker = null;
 let cameraStream = null;
 
-// --- YARDIMCILAR ---
 const $ = s => document.querySelector(s);
 const toast = msg => {
   const el = document.createElement('div');
   el.textContent = msg;
-  el.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#334155;color:#fff;padding:10px 20px;border-radius:10px;font-size:14px;z-index:999;box-shadow:0 4px 12px rgba(0,0,0,0.5);';
+  el.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#334155;color:#fff;padding:10px 20px;border-radius:10px;font-size:14px;z-index:999;box-shadow:0 4px 12px rgba(0,0,0,0.5);text-align:center;width:80%;max-width:300px;';
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2500);
+  setTimeout(() => el.remove(), 3000);
 };
 
 // --- SEKME MANTIĞI ---
@@ -327,12 +319,12 @@ function updateLiveList() {
     : '<li class="empty">Henüz kimse okutmadı.</li>';
 }
 
-// --- YOKLAMA & NFC ---
 $('#lessonSelect').onchange = (e) => { currentLessonId = e.target.value; updateLiveList(); };
 $('#weekSelect').onchange = (e) => { currentWeek = parseInt(e.target.value); updateLiveList(); };
 
 for(let i=1; i<=14; i++) $('#weekSelect').innerHTML += `<option value="${i}">${i}. Hafta</option>`;
 
+// --- NFC İŞLEMLERİ ---
 $('#startScanBtn').onclick = async () => {
   if(isScanning) {
     if(nfcAbort) nfcAbort.abort();
@@ -356,8 +348,32 @@ $('#startScanBtn').onclick = async () => {
     $('#nfcStatus').textContent = 'Kartınızı telefonun arkasına okutun...';
     
     ndef.onreading = (event) => {
-      const uid = event.serialNumber;
-      if(uid) handleUid(uid);
+      let uid = event.serialNumber;
+      
+      // Eğer UID gelmezse NDEF mesajını okumayı dene (Bazı kartlar UID gizler)
+      if (!uid) {
+        const decoder = new TextDecoder();
+        for (const record of event.message.records) {
+          if (record.recordType === "text") {
+             uid = decoder.decode(record.data);
+             break;
+          } else if (record.recordType === "url") {
+             uid = decoder.decode(record.data);
+             break;
+          }
+        }
+      }
+
+      if(uid) {
+        handleUid(uid);
+      } else {
+        toast('Kart algılandı ancak UID okunamadı. Lütfen manuel girin.');
+        $('#uidInput').value = "BILINMEYEN_" + Date.now();
+        $('#schoolNoInput').value = '';
+        $('#firstNameInput').value = '';
+        $('#lastNameInput').value = '';
+        $('#identityModal').classList.remove('hidden');
+      }
     };
   } catch(e) {
     toast('NFC Hatası: ' + e.message);
@@ -372,7 +388,6 @@ function handleUid(uid) {
   const studentId = Object.keys(students).find(id => students[id].uid === uid);
   
   if(studentId && lesson.students.includes(studentId)) {
-    // Kayıtlı öğrenci
     if(!att[currentLessonId]) att[currentLessonId] = {};
     if(!att[currentLessonId][studentId]) att[currentLessonId][studentId] = {};
     att[currentLessonId][studentId][currentWeek] = true;
@@ -382,7 +397,6 @@ function handleUid(uid) {
     if(navigator.vibrate) navigator.vibrate(100);
     toast('✅ ' + students[studentId].firstName + ' yoklamaya eklendi.');
   } else {
-    // Yeni kart
     $('#uidInput').value = uid;
     $('#schoolNoInput').value = '';
     $('#firstNameInput').value = '';
@@ -391,11 +405,22 @@ function handleUid(uid) {
   }
 }
 
-// --- MODAL & OCR İŞLEMLERİ ---
+// --- MODAL & OCR (KAMERA) İŞLEMLERİ ---
 $('#cancelModalBtn').onclick = () => {
   $('#identityModal').classList.add('hidden');
-  if(cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+  stopCamera();
 };
+
+function stopCamera() {
+  if(cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+  $('#ocrVideo').style.display = 'none';
+  $('#ocrStatus').textContent = '';
+  $('#ocrBtn').disabled = false;
+  $('#ocrBtn').textContent = '📷 Kamera ile Tara (OCR)';
+}
 
 $('#saveModalBtn').onclick = () => {
   const uid = $('#uidInput').value;
@@ -415,7 +440,6 @@ $('#saveModalBtn').onclick = () => {
   lesson.students.push(newId);
   DB.set('nfc_lessons', lessons);
   
-  // 14 haftalık kayıt
   const att = DB.getAtt();
   if(!att[currentLessonId]) att[currentLessonId] = {};
   att[currentLessonId][newId] = {};
@@ -423,6 +447,7 @@ $('#saveModalBtn').onclick = () => {
   DB.set('nfc_att', att);
   
   $('#identityModal').classList.add('hidden');
+  stopCamera();
   updateLiveList();
   toast('✅ Öğrenci kaydedildi.');
 };
@@ -430,22 +455,40 @@ $('#saveModalBtn').onclick = () => {
 $('#ocrBtn').onclick = async () => {
   const video = $('#ocrVideo');
   const status = $('#ocrStatus');
+  const btn = $('#ocrBtn');
   
   try {
-    status.textContent = 'Kamera açılıyor...';
+    btn.disabled = true;
+    btn.textContent = 'Kamera Açılıyor...';
     video.style.display = 'block';
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    
+    cameraStream = await navigator.mediaDevices.getUserMedia({ 
+      video: { facingMode: 'environment' } 
+    });
     video.srcObject = cameraStream;
     
-    status.textContent = 'Lütfen karta odaklanın, okunuyor...';
+    // Videonun tam açılmasını bekle
+    await new Promise(r => setTimeout(r, 1500));
+    
+    status.textContent = '📸 Fotoğraf çekildi, okunuyor... (5 sn sürebilir)';
+    
+    // Kamerayı durdur (Videoyu canlı okumak yerine fotoğrafını çekiyoruz)
+    stopCamera(); 
+    video.style.display = 'block'; // Görüntüyü sabitle
     
     if(!tesseractWorker) {
       tesseractWorker = await Tesseract.createWorker('tur');
     }
     
-    const { data: { text } } = await tesseractWorker.recognize(video);
+    // Canvas ile fotoğrafı çek
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
     
-    // Basit metin ayıklama
+    // Canvas'ı Tesseract'a ver
+    const { data: { text } } = await tesseractWorker.recognize(canvas);
+    
     const lines = text.split('\n').map(s => s.trim()).filter(s => s.length > 2);
     const noMatch = text.match(/\b\d{5,10}\b/);
     
@@ -456,11 +499,13 @@ $('#ocrBtn').onclick = async () => {
     }
     
     status.textContent = '✅ Okundu, bilgileri kontrol edin.';
+    video.style.display = 'none';
+    btn.disabled = false;
+    btn.textContent = '📷 Tekrar Tara';
+    
   } catch(e) {
-    status.textContent = '❌ Okuma hatası: ' + e.message;
-  } finally {
-    if(cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
-    setTimeout(() => { video.style.display = 'none'; status.textContent = ''; }, 2500);
+    status.textContent = '❌ Hata: ' + e.message;
+    stopCamera();
   }
 };
 
